@@ -1,5 +1,123 @@
+Claude
+競合アプリ（Vyapar、myBillBook、KStore など）を調べ、よく使われている機能を MainActivity.kt に追加しました。ただし私の環境ではビルドできないため、まだコンパイルは確認していません。GitHub のビルドが最初の本番テストになります。赤い×が出たら、エラー行を貼ってください。
+
+追加した機能
+
+在庫管理と在庫少アラート: 商品ごとに在庫数と「この数以下で警告」を設定できます。請求書を作ると在庫が自動で減り、在庫が少ない商品には赤い「Stock」ラベルが付きます。
+割引: 請求ごとに割引額を入れられます。GST は割引後の金額に合わせて按分され、請求書にも割引の行が出ます。
+支払い方法と未払い管理: Cash / UPI / Card / Credit から選べます。Credit は「UNPAID」になり、請求書の一覧にも表示されます。支払い方法を Cash などに変えれば支払い済みになります。
+売上ダッシュボード: ホームに「今日の売上」「今月の売上」「未回収額」「在庫少の商品数」を表示します。
+WhatsApp で請求書を共有: 請求書の編集画面にある Share ボタンから送れます。顧客の電話番号を入れてあれば、その番号の WhatsApp が直接開きます（10桁の場合は 91 を自動で付けます）。入れていなければ共有メニューが出ます。送るのは文章の請求内容で、PDF ファイルではありません。
+UPI 支払い QR: 設定に UPI ID を入れると、未払いの請求書 PDF に支払い用 QR が付きます。
+検索: バーコード画面で商品を検索できます。請求画面の Find ボタンからは、名前でも商品を追加できます（バーコードがない量り売りなどに便利です）。
+更新手順（前回と同じ）
+
+MainActivity.kt をメモ帳で開き、Ctrl+A、Ctrl+C でコピーします。
+GitHub の app/src/main/java/com/example/groceryqr/MainActivity.kt を開き、鉛筆アイコンをクリックします。Ctrl+A で全部選択し、Ctrl+V で貼り付けます。
+Commit changes を2回押します。
+Actions タブで緑のチェックを待ち、新しい APK をダウンロードして、古いアプリの上からインストールします。
+今ある商品と請求書はそのまま読み込めます。既存の商品は在庫が 0 のままで、在庫管理の対象外として扱います。
+
+今回は入れていないもの: Bluetooth サーマルプリンター対応、GSTR などの GST 申告レポート、消費期限管理、複数ユーザーのクラウド同期、e-invoice。次の候補としては、Bluetooth プリンター対応が一番役に立つと思います。必要であれば続けて対応します。
+
+Mainactivity
+KT
+in eng
+
+Here’s the same summary in English. I researched competitor apps (Vyapar, myBillBook, KStore) and added their most common features to MainActivity.kt. I couldn’t compile it here, so the GitHub build is the first real test. If it shows a red cross, paste the error lines and I’ll fix them.
+
+New features
+
+Stock tracking and low-stock alerts: each item can have a stock quantity and a “warn me at” level. Stock drops automatically when you generate an invoice, and low items show a red “Stock” label.
+Discount: add a discount amount per bill. GST is adjusted proportionally, and the invoice shows a discount line.
+Payment mode and unpaid tracking: choose Cash, UPI, Card or Credit. Credit bills are marked UNPAID in the invoice list. Changing the payment mode to Cash, UPI or Card marks the bill as paid.
+Sales dashboard: the Home screen shows today’s sales, this month’s sales, pending dues and the number of low-stock items.
+Share on WhatsApp: the Share button on the invoice screen sends the bill as text. If you saved the customer’s phone number, it opens that person’s WhatsApp directly (10-digit numbers get 91 added). Otherwise the normal share menu opens. It sends text, not the PDF file.
+UPI payment QR: if you add your UPI ID in Settings, unpaid invoice PDFs show a QR for paying.
+Search: the Barcodes screen now has a search box. On the bill screen, a Find button adds items by name, which helps for loose items with no barcode.
+To update (same as before)
+
+Open MainActivity.kt in Notepad, then press Ctrl+A and Ctrl+C.
+On GitHub, open app/src/main/java/com/example/groceryqr/MainActivity.kt and click the pencil icon. Press Ctrl+A, then Ctrl+V.
+Click Commit changes twice.
+Open Actions, wait for the green tick, download the new APK, and install it over the old app.
+Your existing items and invoices will still load. Old items start with stock 0, which the app treats as “not tracked”.
+
+Not included yet: Bluetooth thermal printer support, GSTR and other GST filing reports, expiry dates, multi-user cloud sync and e-invoicing. I’d suggest Bluetooth printer support next, since shopkeepers ask for it most. Say the word and I’ll add it.
+
+please include this  below feature dont change current logic and feature 
+Not included yet: Bluetooth thermal printer support, GSTR and other GST filing reports, expiry dates, multi-user cloud sync and e-invoicing. I’d suggest Bluetooth printer support next, since shopkeepers ask for it most. Say the word and I’ll add it.
+
+コマンドを実行しました, ファイルを共有しました
+I added three of the five features and two partial substitutes. Everything is added on top of the current logic, and nothing existing was removed. I couldn’t compile it here, so the GitHub build is the first real test. If it fails, send me the error lines.
+
+Added
+
+Bluetooth thermal printer (58 mm):
+In Settings → Choose paired printer, pick a printer you’ve already paired in Android’s Bluetooth settings.
+On any invoice, the new Bluetooth print button sends a compact receipt to it. This is untested on real hardware, because I don’t have your printer. Most 58 mm ESC/POS printers should work, so try it with one bill first.
+Android will ask for Bluetooth permission the first time.
+GST reports: a new GST reports tile on Home. You can view Today, This month, Last month or All, with taxable value, CGST and SGST totals and a breakdown by GST rate. You can export a CSV for Excel or print/save a PDF. B2B and B2C are split using the customer’s GSTIN.
+Expiry dates: each item has an optional expiry date (dd-MM-yyyy). Items show a red “Expires in Nd” or “EXPIRED” chip, the scan confirmation shows a warning, and Home shows an “Expiring / expired” count (30 days or less).
+HSN codes and customer GSTIN: HSN is optional per item and prints on invoices. Customer GSTIN is entered under Bill details. Both are needed for B2B bills.
+Not fully possible, and what I did instead
+
+Multi-user cloud sync: this needs a server (for example Firebase) and your own account and keys, which I can’t set up for you. Instead, I added a Backup tile. You save all items, invoices and your template to one file, send it to another phone, and restore it there. It isn’t live syncing, and item photos are not included in the backup.
+e-invoicing: I did not build this. Generating an IRN needs registration on the government e-invoice portal through an approved provider, with API credentials and digital signing, and I can’t test any of it here. A fake version could produce invalid invoices, so I’d rather not guess. Many small retail shops don’t need it, so check with your accountant first. The GSTIN and HSN fields above are the groundwork for it.
+To update (two files this time)
+
+Manifest (needed for Bluetooth): open AndroidManifest.xml in Notepad and copy everything. On GitHub, open app/src/main/AndroidManifest.xml, click the pencil, paste over everything, and commit.
+MainActivity.kt: do the same with app/src/main/java/com/example/groceryqr/MainActivity.kt.
+Open Actions, wait for the green tick, download the new APK, and install it over the old app.
+Your existing items and invoices will still load.
+
+Mainactivity
+KT
+Androidmanifest
+XML
+what t do now how i implement it
+
+Planning short steps for updating two GitHub files.
+Planning short steps for updating two GitHub files.
+Do these 3 steps in order. You’ll update two files on GitHub, then install the new app.
+
+Step 1: Update the manifest file (about 1 minute)
+
+On your laptop, open the Downloads folder and right-click AndroidManifest.xml. Choose Open with → Notepad.
+Press Ctrl+A, then Ctrl+C.
+Go to your GitHub repository and click app → src → main → AndroidManifest.xml.
+Click the pencil icon, press Ctrl+A, then Ctrl+V.
+Click Commit changes, then Commit changes again.
+Step 2: Update the main code file (about 1 minute)
+
+Open MainActivity.kt from Downloads in Notepad. Press Ctrl+A, then Ctrl+C. It is a big file, so give it a moment.
+On GitHub, click app → src → main → java → com → example → groceryqr → MainActivity.kt.
+Click the pencil icon, press Ctrl+A, then Ctrl+V.
+Click Commit changes, then Commit changes again.
+Step 3: Build and install
+
+Click the Actions tab. Wait about 5 to 8 minutes for the latest run to finish.
+If it shows a green tick, click the run and download GroceryQR-apk at the bottom. Extract the zip, send app-debug.apk to your phone, and install it over the old app.
+If it shows a red cross, click the run, click the red step, and paste the last 15 to 20 lines here. I’ll fix it.
+After installing, try these:
+
+Bluetooth printer: pair it in your phone’s Bluetooth settings first. In the app, go to Settings → Choose paired printer. Then open any invoice and tap Bluetooth print. Allow the Bluetooth permission when Android asks.
+GST reports: tap the GST reports tile on Home.
+Expiry and HSN: add them when you edit an item.
+Committing both files quickly will start two builds. That’s fine, because the last one is the one to download.
+
+
+
+
+
+Claude is an AI and can make mistakes. Please be sure to check the answer.
+Android Manifest · XML
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <application
         android:allowBackup="true"
         android:label="Grocery QR"
@@ -12,3 +130,7 @@
         </activity>
     </application>
 </manifest>
+ 
+
+
+Claude has finished responding.
