@@ -1,6 +1,7 @@
 package com.example.groceryqr
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.*
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
@@ -12,6 +13,7 @@ import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -51,19 +53,22 @@ import java.util.*
 
 // ---------------- models ----------------
 data class Item(val code: String, val name: String, val size: String,
-                val price: Double, val gst: Double, val image: String = "")
+                val price: Double, val gst: Double, val image: String = "",
+                val stock: Int = 0, val minStock: Int = 0)
 data class Line(val name: String, val size: String, val qty: Int, val price: Double, val gst: Double)
-data class Invoice(val no: String, val date: String, val customer: String, val lines: List<Line>)
+data class Invoice(val no: String, val date: String, val customer: String, val lines: List<Line>,
+                   val discount: Double = 0.0, val payMode: String = "Cash", val paid: Boolean = true, val phone: String = "")
 data class Biz(val name: String, val addr: String, val gstin: String, val phone: String,
-               val footer: String, val prefix: String)
+               val footer: String, val prefix: String, val upi: String = "")
 
 fun fmt(d: Double): String = String.format(Locale.US, "%.2f", d)
 fun rs(d: Double) = "₹" + fmt(d)
 
-fun totals(l: List<Line>): Triple<Double, Double, Double> {
+fun totals(l: List<Line>, disc: Double = 0.0): Triple<Double, Double, Double> {
     var t = 0.0; var b = 0.0
     l.forEach { val x = it.price * it.qty; t += x; b += x / (1 + it.gst / 100) }
-    return Triple(b, t - b, t)
+    val d = disc.coerceIn(0.0, t); val f = if (t > 0) (t - d) / t else 1.0
+    return Triple(b * f, (t - b) * f, t - d)
 }
 
 // ---------------- storage (all inside the app) ----------------
@@ -76,7 +81,8 @@ fun loadItems(ctx: Context): List<Item> = try {
     (0 until a.length()).map {
         val o = a.getJSONObject(it)
         Item(o.getString("code"), o.getString("name"), o.getString("size"),
-            o.getDouble("price"), o.getDouble("gst"), o.optString("image"))
+            o.getDouble("price"), o.getDouble("gst"), o.optString("image"),
+            o.optInt("stock", 0), o.optInt("minStock", 0))
     }
 } catch (e: Exception) { emptyList() }
 
@@ -84,7 +90,7 @@ fun saveItems(ctx: Context, l: List<Item>) {
     val a = JSONArray()
     l.forEach {
         a.put(JSONObject().put("code", it.code).put("name", it.name).put("size", it.size)
-            .put("price", it.price).put("gst", it.gst).put("image", it.image))
+            .put("price", it.price).put("gst", it.gst).put("image", it.image).put("stock", it.stock).put("minStock", it.minStock))
     }
     wr(ctx, "barcode_items.json", a)
 }
@@ -98,7 +104,8 @@ fun loadInv(ctx: Context): List<Invoice> = try {
             (0 until l.length()).map { j ->
                 val x = l.getJSONObject(j)
                 Line(x.getString("name"), x.getString("size"), x.getInt("qty"), x.getDouble("price"), x.getDouble("gst"))
-            })
+            },
+            o.optDouble("discount", 0.0), o.optString("payMode", "Cash"), o.optBoolean("paid", true), o.optString("phone", ""))
     }
 } catch (e: Exception) { emptyList() }
 
@@ -107,7 +114,8 @@ fun saveInv(ctx: Context, l: List<Invoice>) {
     l.forEach { inv ->
         val ls = JSONArray()
         inv.lines.forEach { ls.put(JSONObject().put("name", it.name).put("size", it.size).put("qty", it.qty).put("price", it.price).put("gst", it.gst)) }
-        a.put(JSONObject().put("no", inv.no).put("date", inv.date).put("customer", inv.customer).put("lines", ls))
+        a.put(JSONObject().put("no", inv.no).put("date", inv.date).put("customer", inv.customer).put("lines", ls)
+            .put("discount", inv.discount).put("payMode", inv.payMode).put("paid", inv.paid).put("phone", inv.phone))
     }
     wr(ctx, "invoices.json", a)
 }
@@ -116,13 +124,13 @@ fun loadBiz(ctx: Context): Biz {
     val p = ctx.getSharedPreferences("biz", 0)
     return Biz(p.getString("name", "") ?: "", p.getString("addr", "") ?: "", p.getString("gstin", "") ?: "",
         p.getString("phone", "") ?: "", p.getString("footer", "Thank you! Visit again.") ?: "",
-        p.getString("prefix", "INV") ?: "INV")
+        p.getString("prefix", "INV") ?: "INV", p.getString("upi", "") ?: "")
 }
 
 fun saveBiz(ctx: Context, b: Biz) {
     ctx.getSharedPreferences("biz", 0).edit().putString("name", b.name).putString("addr", b.addr)
         .putString("gstin", b.gstin).putString("phone", b.phone).putString("footer", b.footer)
-        .putString("prefix", b.prefix).apply()
+        .putString("prefix", b.prefix).putString("upi", b.upi).apply()
 }
 
 // ---------------- barcode + labels ----------------
@@ -165,6 +173,39 @@ fun labelsPdf(ctx: Context, i: Item, copies: Int): File {
     return f
 }
 
+fun qrBitmap(text: String): Bitmap {
+    val n = 300
+    val m = com.google.zxing.qrcode.QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, n, n)
+    val b = Bitmap.createBitmap(n, n, Bitmap.Config.RGB_565)
+    for (x in 0 until n) for (y in 0 until n) b.setPixel(x, y, if (m[x, y]) Color.BLACK else Color.WHITE)
+    return b
+}
+
+// sends the bill as text: straight to the customer's WhatsApp if a phone is saved, else the share sheet
+fun shareInvoice(ctx: Context, inv: Invoice, biz: Biz) {
+    val tot = totals(inv.lines, inv.discount).third
+    val sb = StringBuilder()
+    sb.append("*${biz.name.ifBlank { "Invoice" }}*\n${inv.no} | ${inv.date}\n")
+    if (inv.customer.isNotBlank()) sb.append("Customer: ${inv.customer}\n")
+    sb.append("\n")
+    inv.lines.forEach { sb.append("${it.name} ${it.size} x${it.qty} = Rs ${fmt(it.price * it.qty)}\n") }
+    if (inv.discount > 0) sb.append("Discount: -Rs ${fmt(inv.discount)}\n")
+    sb.append("\n*Total: Rs ${fmt(tot)}* (incl. GST)\nPayment: ${inv.payMode} - ${if (inv.paid) "PAID" else "UNPAID"}\n")
+    if (!inv.paid && biz.upi.isNotBlank()) sb.append("Pay via UPI: ${biz.upi}\n")
+    sb.append(biz.footer)
+    val text = sb.toString()
+    val digits = inv.phone.filter { it.isDigit() }
+    try {
+        if (digits.length >= 10) {
+            val num = if (digits.length == 10) "91$digits" else digits
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$num?text=" + Uri.encode(text))))
+        } else {
+            val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
+            ctx.startActivity(Intent.createChooser(i, "Share invoice"))
+        }
+    } catch (e: Exception) { Toast.makeText(ctx, "Could not open sharing", Toast.LENGTH_SHORT).show() }
+}
+
 // ---------------- invoice PDF ----------------
 fun drawPage(c: Canvas, inv: Invoice, biz: Biz, chunk: List<Line>, startNo: Int, last: Boolean, pg: Int, pgs: Int) {
     val p = Paint(Paint.ANTI_ALIAS_FLAG); p.color = Color.BLACK; p.strokeWidth = 0.8f
@@ -195,13 +236,22 @@ fun drawPage(c: Canvas, inv: Invoice, biz: Biz, chunk: List<Line>, startNo: Int,
     }
     c.drawLine(30f, y - 8f, 565f, y - 8f, p)
     if (last) {
-        val (b, tx, tot) = totals(inv.lines)
+        val (b, tx, tot) = totals(inv.lines, inv.discount)
         y += 10f
+        val top = y
         t("(Rates include GST)", 30f, y, 10f)
+        if (inv.discount > 0) { t("Discount: -Rs ${fmt(inv.discount)}", 565f, y, right = true); y += 16f }
         t("Taxable value: Rs ${fmt(b)}", 565f, y, right = true); y += 16f
         t("CGST: Rs ${fmt(tx / 2)}", 565f, y, right = true); y += 16f
         t("SGST: Rs ${fmt(tx / 2)}", 565f, y, right = true); y += 22f
         t("TOTAL: Rs ${fmt(tot)}", 565f, y, 14f, true, true)
+        y += 18f
+        t("Payment: ${inv.payMode} - ${if (inv.paid) "PAID" else "UNPAID"}", 565f, y, 11f, true, true)
+        if (!inv.paid && biz.upi.isNotBlank()) {
+            val q = qrBitmap("upi://pay?pa=${biz.upi}&pn=${Uri.encode(biz.name)}&am=${fmt(tot)}&cu=INR&tn=${inv.no}")
+            c.drawBitmap(q, null, Rect(30, (top + 8f).toInt(), 120, (top + 98f).toInt()), null)
+            t("Scan to pay (UPI)", 30f, top + 112f, 9f)
+        }
     }
     t(biz.footer, 30f, 810f, 10f)
     t("Page $pg/$pgs", 565f, 810f, 10f, right = true)
@@ -295,11 +345,43 @@ fun F(label: String, v: String, set: (String) -> Unit, enabled: Boolean = true, 
 }
 
 @Composable
-fun PillChip(text: String) {
-    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primaryContainer) {
+fun PillChip(text: String, warn: Boolean = false) {
+    val cs = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(50), color = if (warn) cs.error.copy(alpha = 0.15f) else cs.primaryContainer) {
         Text(text, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer)
+            color = if (warn) cs.error else cs.onPrimaryContainer, fontWeight = FontWeight.Medium)
     }
+}
+
+@Composable
+fun SelChip(text: String, sel: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(50), color = if (sel) cs.primary else cs.surfaceVariant,
+        modifier = Modifier.clickable(onClick = onClick)) {
+        Text(text, Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            color = if (sel) cs.onPrimary else cs.onSurfaceVariant, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+fun DetailsDialog(customer: String, onCustomer: (String) -> Unit, phone: String, onPhone: (String) -> Unit,
+                  discount: String, onDiscount: (String) -> Unit, payMode: String, onPay: (String) -> Unit,
+                  onClose: () -> Unit) {
+    AlertDialog(onDismissRequest = onClose, title = { Text("Bill details") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                F("Customer name", customer, onCustomer)
+                F("Customer phone (for WhatsApp)", phone, { onPhone(it.filter { c -> c.isDigit() }) }, num = true)
+                F("Discount (Rs)", discount, onDiscount, num = true)
+                Text("Payment", fontWeight = FontWeight.SemiBold)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Cash", "UPI", "Card", "Credit").forEach { m -> SelChip(m, payMode == m) { onPay(m) } }
+                }
+                if (payMode == "Credit") Text("Credit bills stay UNPAID until you change the payment mode.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { Button(onClose) { Text("Done") } })
 }
 
 @Composable
@@ -371,7 +453,7 @@ fun App() {
         "invoices" -> InvoiceList(invs, { screen = "home" }) { no -> editNo = no; screen = "edit" }
         "edit" -> InvoiceEdit(editNo, invs) { screen = "invoices" }
         "settings" -> SettingsScreen { screen = "home" }
-        else -> Home(catalog.size, invs.size) { screen = it }
+        else -> Home(catalog, invs) { screen = it }
     }
 }
 
@@ -404,7 +486,13 @@ fun Stat(label: String, value: String, mod: Modifier) {
 }
 
 @Composable
-fun Home(itemCount: Int, invCount: Int, go: (String) -> Unit) {
+fun Home(catalog: List<Item>, invs: List<Invoice>, go: (String) -> Unit) {
+    val today = SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(Date())
+    val todaySales = invs.filter { it.date.startsWith(today) }.sumOf { totals(it.lines, it.discount).third }
+    val monthSales = invs.filter { it.date.length >= 10 && it.date.substring(3, 10) == today.substring(3) }
+        .sumOf { totals(it.lines, it.discount).third }
+    val pending = invs.filter { !it.paid }.sumOf { totals(it.lines, it.discount).third }
+    val low = catalog.count { it.minStock > 0 && it.stock <= it.minStock }
     val ctx = LocalContext.current
     val biz = remember { loadBiz(ctx) }
     val cs = MaterialTheme.colorScheme
@@ -416,13 +504,19 @@ fun Home(itemCount: Int, invCount: Int, go: (String) -> Unit) {
                 fontWeight = FontWeight.Bold, color = cs.onPrimary)
             Text("Barcode billing and GST invoices", color = cs.onPrimary.copy(alpha = 0.8f))
         }
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Stat("Items", itemCount.toString(), Modifier.weight(1f))
-            Stat("Invoices", invCount.toString(), Modifier.weight(1f))
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Stat("Today's sales", rs(todaySales), Modifier.weight(1f))
+                Stat("This month", rs(monthSales), Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Stat("Pending dues", rs(pending), Modifier.weight(1f))
+                Stat("Low stock items", low.toString(), Modifier.weight(1f))
+            }
         }
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("Barcodes", "Add items, print labels", Icons.Default.QrCode, Modifier.weight(1f)) { go("barcodes") }
+                Tile("Barcodes", "${catalog.size} items, labels", Icons.Default.QrCode, Modifier.weight(1f)) { go("barcodes") }
                 Tile("New bill", "Scan and invoice", Icons.Default.QrCodeScanner, Modifier.weight(1f)) { go("bill") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -442,11 +536,13 @@ fun BarcodeScreen(catalog: MutableList<Item>, onBack: () -> Unit) {
     var isNew by remember { mutableStateOf(false) }
     var show by remember { mutableStateOf<Item?>(null) }
     var del by remember { mutableStateOf<Item?>(null) }
+    var q by remember { mutableStateOf("") }
     Page("Barcodes", onBack) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             if (catalog.isEmpty()) EmptyState(Icons.Default.QrCode, "No items yet.\nTap Add item to create your first barcode.")
             else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 96.dp)) {
-                items(catalog.toList(), key = { it.code }) { itm ->
+                item { F("Search items", q, { q = it }) }
+                items(catalog.filter { q.isBlank() || it.name.contains(q, true) || it.code.contains(q, true) }, key = { it.code }) { itm ->
                     SoftCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -457,6 +553,7 @@ fun BarcodeScreen(catalog: MutableList<Item>, onBack: () -> Unit) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(rs(itm.price), fontWeight = FontWeight.Bold, color = cs.primary)
                                     PillChip("GST ${itm.gst}%")
+                                    if (itm.minStock > 0 || itm.stock > 0) PillChip("Stock ${itm.stock}", itm.minStock > 0 && itm.stock <= itm.minStock)
                                 }
                                 Text(itm.code, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                             }
@@ -526,6 +623,8 @@ fun ItemDialog(cur: Item, isNew: Boolean, onDismiss: () -> Unit, onSave: (Item) 
     var price by remember { mutableStateOf(if (cur.price == 0.0) "" else cur.price.toString()) }
     var gst by remember { mutableStateOf(cur.gst.toString()) }
     var image by remember { mutableStateOf(cur.image) }
+    var stock by remember { mutableStateOf(if (cur.stock == 0) "" else cur.stock.toString()) }
+    var minStock by remember { mutableStateOf(if (cur.minStock == 0) "" else cur.minStock.toString()) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) try {
             val f = File(ctx.filesDir, "img_" + cur.code + ".jpg")
@@ -542,6 +641,8 @@ fun ItemDialog(cur: Item, isNew: Boolean, onDismiss: () -> Unit, onSave: (Item) 
                 F("Size / weight (e.g. 1 kg)", size, { size = it })
                 F("Price (incl. GST)", price, { price = it }, num = true)
                 F("GST %", gst, { gst = it }, num = true)
+                F("Stock quantity (optional)", stock, { stock = it.filter { c -> c.isDigit() } })
+                F("Low-stock alert at (optional)", minStock, { minStock = it.filter { c -> c.isDigit() } })
                 OutlinedButton({ picker.launch("image/*") }, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
                     Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp))
                     Text(if (image.isEmpty()) "Add photo" else "Change photo")
@@ -552,39 +653,52 @@ fun ItemDialog(cur: Item, isNew: Boolean, onDismiss: () -> Unit, onSave: (Item) 
             Button(onClick = {
                 val p = price.toDoubleOrNull()
                 if (name.isNotBlank() && p != null && code.isNotBlank())
-                    onSave(Item(code, name.trim(), size.trim(), p, gst.toDoubleOrNull() ?: 0.0, image))
+                    onSave(Item(code, name.trim(), size.trim(), p, gst.toDoubleOrNull() ?: 0.0, image,
+                        stock.toIntOrNull() ?: 0, minStock.toIntOrNull() ?: 0))
             }) { Text("Save") }
         },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
 }
 
 @Composable
-fun BillScreen(catalog: List<Item>, bill: MutableMap<String, Pair<Item, Int>>, invs: MutableList<Invoice>,
+fun BillScreen(catalog: MutableList<Item>, bill: MutableMap<String, Pair<Item, Int>>, invs: MutableList<Invoice>,
                onBack: () -> Unit, onDone: (String) -> Unit) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var pending by remember { mutableStateOf<Item?>(null) }
     var msg by remember { mutableStateOf("") }
     var customer by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var discount by remember { mutableStateOf("") }
+    var payMode by remember { mutableStateOf("Cash") }
+    var showDetails by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
     val scanner = rememberLauncherForActivityResult(ScanContract()) { r ->
         val text = r.contents?.trim() ?: return@rememberLauncherForActivityResult
         val f = catalog.firstOrNull { it.code == text }
         if (f == null) msg = "Barcode $text is not in your items" else { pending = f; msg = "" }
     }
     val lines = bill.values.map { (i, q) -> Line(i.name, i.size, q, i.price, i.gst) }
-    val (base, tax, total) = totals(lines)
+    val gross = lines.sumOf { it.price * it.qty }
+    val disc = (discount.toDoubleOrNull() ?: 0.0).coerceIn(0.0, gross)
+    val (base, tax, total) = totals(lines, disc)
     Page("New bill", onBack) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             Column(Modifier.padding(12.dp)) {
-                Button({ scanner.launch(ScanOptions().setPrompt("Scan item barcode").setBeepEnabled(true).setOrientationLocked(false)) },
-                    Modifier.fillMaxWidth().height(56.dp), shape = MaterialTheme.shapes.medium) {
-                    Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp))
-                    Text("Scan item", fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button({ scanner.launch(ScanOptions().setPrompt("Scan item barcode").setBeepEnabled(true).setOrientationLocked(false)) },
+                        Modifier.weight(1f).height(56.dp), shape = MaterialTheme.shapes.medium) {
+                        Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp))
+                        Text("Scan item", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton({ showSearch = true }, Modifier.height(56.dp), shape = MaterialTheme.shapes.medium) {
+                        Icon(Icons.Default.Search, null); Spacer(Modifier.width(6.dp)); Text("Find")
+                    }
                 }
                 if (msg.isNotEmpty()) Text(msg, color = cs.error, modifier = Modifier.padding(top = 6.dp))
             }
             Box(Modifier.weight(1f)) {
-                if (bill.isEmpty()) EmptyState(Icons.Default.QrCodeScanner, "Scan an item barcode to start the bill")
+                if (bill.isEmpty()) EmptyState(Icons.Default.QrCodeScanner, "Scan an item barcode, or tap Find, to start the bill")
                 else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp)) {
                     items(bill.values.toList(), key = { it.first.code }) { (i, q) ->
                         SoftCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -608,9 +722,13 @@ fun BillScreen(catalog: List<Item>, bill: MutableMap<String, Pair<Item, Int>>, i
                     SumRow("Taxable value", rs(base))
                     SumRow("CGST", rs(tax / 2))
                     SumRow("SGST", rs(tax / 2))
+                    if (disc > 0) SumRow("Discount", "-" + rs(disc))
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     SumRow("Total", rs(total), true)
-                    F("Customer name (optional)", customer, { customer = it })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(payMode + (if (customer.isNotBlank()) " • $customer" else ""), Modifier.weight(1f), color = cs.onSurfaceVariant)
+                        TextButton({ showDetails = true }) { Text("Bill details") }
+                    }
                     Button({
                         if (lines.isNotEmpty()) {
                             val p = ctx.getSharedPreferences("biz", 0)
@@ -619,9 +737,14 @@ fun BillScreen(catalog: List<Item>, bill: MutableMap<String, Pair<Item, Int>>, i
                             val biz = loadBiz(ctx)
                             val inv = Invoice("${biz.prefix}-${n.toString().padStart(4, '0')}",
                                 SimpleDateFormat("dd-MM-yyyy HH:mm", Locale.getDefault()).format(Date()),
-                                customer.trim(), lines)
+                                customer.trim(), lines, disc, payMode, payMode != "Credit", phone.trim())
                             invs.add(0, inv); saveInv(ctx, invs); makePdf(ctx, inv, biz)
-                            bill.clear(); customer = ""; onDone(inv.no)
+                            bill.values.forEach { (i, q) ->
+                                val ix = catalog.indexOfFirst { it.code == i.code }
+                                if (ix >= 0) catalog[ix] = catalog[ix].copy(stock = maxOf(0, catalog[ix].stock - q))
+                            }
+                            saveItems(ctx, catalog)
+                            bill.clear(); customer = ""; phone = ""; discount = ""; payMode = "Cash"; onDone(inv.no)
                         }
                     }, Modifier.fillMaxWidth().height(52.dp), shape = MaterialTheme.shapes.medium) {
                         Text("Generate invoice PDF", fontWeight = FontWeight.Bold)
@@ -629,6 +752,31 @@ fun BillScreen(catalog: List<Item>, bill: MutableMap<String, Pair<Item, Int>>, i
                 }
             }
         }
+    }
+    if (showDetails) DetailsDialog(customer, { customer = it }, phone, { phone = it }, discount, { discount = it },
+        payMode, { payMode = it }, { showDetails = false })
+    if (showSearch) {
+        var sq by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { showSearch = false }, title = { Text("Find item") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    F("Name or code", sq, { sq = it })
+                    LazyColumn(Modifier.heightIn(max = 280.dp)) {
+                        items(catalog.filter { sq.isBlank() || it.name.contains(sq, true) || it.code.contains(sq, true) }.take(30),
+                            key = { it.code }) { m ->
+                            Row(Modifier.fillMaxWidth().clickable { pending = m; showSearch = false }.padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Thumb(m)
+                                Column(Modifier.weight(1f)) {
+                                    Text("${m.name} ${m.size}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(rs(m.price), fontWeight = FontWeight.Bold, color = cs.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ showSearch = false }) { Text("Close") } })
     }
     pending?.let { i ->
         val bmp = remember(i.code) { if (i.image.isNotEmpty()) BitmapFactory.decodeFile(i.image) else null }
@@ -644,6 +792,7 @@ fun BillScreen(catalog: List<Item>, bill: MutableMap<String, Pair<Item, Int>>, i
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(rs(i.price), fontWeight = FontWeight.Bold, color = cs.primary)
                         PillChip("GST ${i.gst}%")
+                        if (i.minStock > 0 || i.stock > 0) PillChip(if (i.stock <= 0) "Out of stock" else "Stock ${i.stock}", i.stock <= i.minStock)
                     }
                 }
             },
@@ -673,7 +822,10 @@ fun InvoiceList(invs: MutableList<Invoice>, onBack: () -> Unit, onOpen: (String)
                                 Text(inv.customer.ifBlank { "Walk-in customer" }, color = cs.onSurfaceVariant)
                                 Text(inv.date, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                             }
-                            Text(rs(totals(inv.lines).third), fontWeight = FontWeight.Bold, color = cs.primary)
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(rs(totals(inv.lines, inv.discount).third), fontWeight = FontWeight.Bold, color = cs.primary)
+                                PillChip(if (inv.paid) inv.payMode else "UNPAID", !inv.paid)
+                            }
                             IconButton({
                                 invs.remove(inv); saveInv(ctx, invs)
                                 File(File(ctx.filesDir, "invoices"), inv.no + ".pdf").delete()
@@ -696,19 +848,33 @@ fun InvoiceEdit(no: String, invs: MutableList<Invoice>, onBack: () -> Unit) {
         return
     }
     var customer by remember(no) { mutableStateOf(start.customer) }
+    var phone by remember(no) { mutableStateOf(start.phone) }
+    var discount by remember(no) { mutableStateOf(if (start.discount > 0) start.discount.toString() else "") }
+    var payMode by remember(no) { mutableStateOf(start.payMode) }
+    var showDetails by remember { mutableStateOf(false) }
     val lines = remember(no) { mutableStateListOf<Line>().apply { addAll(start.lines) } }
     var editIdx by remember { mutableStateOf(-1) }
+    val gross = lines.sumOf { it.price * it.qty }
+    val disc = (discount.toDoubleOrNull() ?: 0.0).coerceIn(0.0, gross)
+    fun current() = Invoice(no, start.date, customer.trim(), lines.toList(), disc, payMode, payMode != "Credit", phone.trim())
     fun persist(): File {
-        val inv = Invoice(no, start.date, customer.trim(), lines.toList())
+        val inv = current()
         val i = invs.indexOfFirst { it.no == no }
         if (i >= 0) invs[i] = inv
         saveInv(ctx, invs)
         return makePdf(ctx, inv, loadBiz(ctx))
     }
-    val (b, tx, tot) = totals(lines.toList())
+    val (b, tx, tot) = totals(lines.toList(), disc)
     Page("Invoice $no", onBack) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            Box(Modifier.padding(12.dp)) { F("Customer name", customer, { customer = it }) }
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(customer.ifBlank { "Walk-in customer" }, fontWeight = FontWeight.SemiBold)
+                    Text(payMode + " • " + (if (payMode == "Credit") "UNPAID" else "PAID"), style = MaterialTheme.typography.bodySmall,
+                        color = if (payMode == "Credit") cs.error else cs.onSurfaceVariant)
+                }
+                OutlinedButton({ showDetails = true }, shape = MaterialTheme.shapes.medium) { Text("Edit details") }
+            }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
                 items(lines.indices.toList()) { idx ->
                     val l = lines[idx]
@@ -731,18 +897,23 @@ fun InvoiceEdit(no: String, invs: MutableList<Invoice>, onBack: () -> Unit) {
                     SumRow("Taxable value", rs(b))
                     SumRow("CGST", rs(tx / 2))
                     SumRow("SGST", rs(tx / 2))
+                    if (disc > 0) SumRow("Discount", "-" + rs(disc))
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     SumRow("Total", rs(tot), true)
                     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton({ persist(); Toast.makeText(ctx, "Saved. PDF updated.", Toast.LENGTH_SHORT).show() },
                             Modifier.weight(1f).height(52.dp), shape = MaterialTheme.shapes.medium) { Text("Save") }
                         Button({ printPdf(ctx, persist()) }, Modifier.weight(1f).height(52.dp),
-                            shape = MaterialTheme.shapes.medium) { Text("Print / PDF") }
+                            shape = MaterialTheme.shapes.medium) { Text("Print/PDF") }
+                        Button({ persist(); shareInvoice(ctx, current(), loadBiz(ctx)) }, Modifier.weight(1f).height(52.dp),
+                            shape = MaterialTheme.shapes.medium) { Text("Share") }
                     }
                 }
             }
         }
     }
+    if (showDetails) DetailsDialog(customer, { customer = it }, phone, { phone = it }, discount, { discount = it },
+        payMode, { payMode = it }, { showDetails = false })
     if (editIdx >= 0 && editIdx < lines.size) {
         LineDialog(lines[editIdx], { editIdx = -1 }) { lines[editIdx] = it; editIdx = -1 }
     }
@@ -782,6 +953,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var phone by remember { mutableStateOf(b0.phone) }
     var footer by remember { mutableStateOf(b0.footer) }
     var prefix by remember { mutableStateOf(b0.prefix) }
+    var upi by remember { mutableStateOf(b0.upi) }
     Page("Invoice template", onBack) { pad ->
         Column(Modifier.padding(pad).padding(12.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -799,10 +971,12 @@ fun SettingsScreen(onBack: () -> Unit) {
                     Text("Invoice layout", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     F("Invoice number prefix", prefix, { prefix = it.filter { c -> c.isLetterOrDigit() } })
                     F("Footer / terms", footer, { footer = it })
+                    F("UPI ID (adds a pay QR on unpaid bills)", upi, { upi = it.trim() })
                 }
             }
             Button({
-                saveBiz(ctx, Biz(name.trim(), addr.trim(), gstin.trim(), phone.trim(), footer.trim(), prefix.ifBlank { "INV" }))
+                saveBiz(ctx, Biz(name.trim(), addr.trim(), gstin.trim(), phone.trim(), footer.trim(),
+                    prefix.ifBlank { "INV" }, upi.trim()))
                 Toast.makeText(ctx, "Template saved", Toast.LENGTH_SHORT).show()
             }, Modifier.fillMaxWidth().height(52.dp), shape = MaterialTheme.shapes.medium) { Text("Save template", fontWeight = FontWeight.Bold) }
         }
