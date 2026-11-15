@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -664,12 +665,17 @@ fun Home(catalog: List<Item>, invs: List<Invoice>, go: (String) -> Unit) {
     val biz = remember { loadBiz(ctx) }
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().background(cs.background).verticalScroll(rememberScrollState())) {
-        Column(Modifier.fillMaxWidth()
+        Row(Modifier.fillMaxWidth()
             .background(cs.primary, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-            .padding(24.dp, 32.dp, 24.dp, 28.dp)) {
-            Text(biz.name.ifBlank { "Grocery Billing" }, style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold, color = cs.onPrimary)
-            Text("Barcode billing and GST invoices", color = cs.onPrimary.copy(alpha = 0.8f))
+            .padding(24.dp, 32.dp, 24.dp, 28.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Image(painterResource(R.drawable.gallamate_logo), "GallaMate logo",
+                Modifier.size(84.dp).clip(RoundedCornerShape(20.dp)).background(UiColor.White))
+            Column {
+                Text(biz.name.ifBlank { "GallaMate" }, style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold, color = cs.onPrimary)
+                Text("Barcode billing and GST invoices", color = cs.onPrimary.copy(alpha = 0.8f))
+            }
         }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
