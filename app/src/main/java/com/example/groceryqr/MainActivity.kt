@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.*
 import android.print.*
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts
@@ -206,7 +207,16 @@ private val ROWS: List<Array<String>> = listOf(
     arrayOf("PAID", "भुगतान हुआ", "भरले", "ચૂકવેલ", "পরিশোধিত", "செலுத்தப்பட்டது", "చెల్లించబడింది", "ಪಾವತಿಸಲಾಗಿದೆ", "അടച്ചു", "ਭੁਗਤਾਨ ਹੋਇਆ"),
     arrayOf("UNPAID", "बाकी", "बाकी", "બાકી", "বাকি", "செலுத்தப்படவில்லை", "చెల్లించలేదు", "ಬಾಕಿ", "അടച്ചിട്ടില്ല", "ਬਕਾਇਆ"),
     arrayOf("EXPIRED", "समाप्त", "मुदत संपली", "સમાપ્ત", "মেয়াদোত্তীর্ণ", "காலாவதி ஆனது", "గడువు ముగిసింది", "ಅವಧಿ ಮುಗಿದಿದೆ", "കാലാവധി കഴിഞ്ഞു", "ਮਿਆਦ ਮੁੱਕ ਗਈ"),
-    arrayOf("Out of stock", "स्टॉक खत्म", "स्टॉक संपला", "સ્ટોક ખતમ", "স্টক শেষ", "இருப்பு இல்லை", "స్టాక్ లేదు", "ಸ್ಟಾಕ್ ಮುಗಿದಿದೆ", "സ്റ്റോക്ക് തീർന്നു", "ਸਟਾਕ ਖਤਮ")
+    arrayOf("Out of stock", "स्टॉक खत्म", "स्टॉक संपला", "સ્ટોક ખતમ", "স্টক শেষ", "இருப்பு இல்லை", "స్టాక్ లేదు", "ಸ್ಟಾಕ್ ಮುಗಿದಿದೆ", "സ്റ്റോക്ക് തീർന്നു", "ਸਟਾਕ ਖਤਮ"),
+    arrayOf("New item", "नया आइटम", "नवीन आयटम", "નવી આઇટમ", "নতুন আইটেম", "புதிய பொருள்", "కొత్త వస్తువు", "ಹೊಸ ಐಟಂ", "പുതിയ ഇനം", "ਨਵੀਂ ਆਈਟਮ"),
+    arrayOf("Edit item", "आइटम बदलें", "आयटम बदला", "આઇટમ બદલો", "আইটেম সম্পাদনা", "பொருளைத் திருத்து", "వస్తువును మార్చండి", "ಐಟಂ ಬದಲಿಸಿ", "ഇനം തിരുത്തുക", "ਆਈਟਮ ਬਦਲੋ"),
+    arrayOf("No printer selected", "कोई प्रिंटर चुना नहीं गया", "कोणताही प्रिंटर निवडलेला नाही", "કોઈ પ્રિન્ટર પસંદ કર્યું નથી", "কোনো প্রিন্টার বেছে নেওয়া হয়নি", "பிரிண்டர் எதுவும் தேர்ந்தெடுக்கப்படவில்லை", "ప్రింటర్ ఎంచుకోలేదు", "ಯಾವುದೇ ಪ್ರಿಂಟರ್ ಆಯ್ಕೆ ಮಾಡಿಲ್ಲ", "പ്രിന്റർ തിരഞ്ഞെടുത്തിട്ടില്ല", "ਕੋਈ ਪ੍ਰਿੰਟਰ ਨਹੀਂ ਚੁਣਿਆ"),
+    arrayOf("Scan item barcode", "आइटम का बारकोड स्कैन करें", "आयटमचा बारकोड स्कॅन करा", "આઇટમનો બારકોડ સ્કેન કરો", "আইটেমের বারকোড স্ক্যান করুন", "பொருளின் பார்கோடை ஸ்கேன் செய்", "వస్తువు బార్‌కోడ్‌ను స్కాన్ చేయండి", "ಐಟಂನ ಬಾರ್‌ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ", "ഇനത്തിന്റെ ബാർകോഡ് സ്കാൻ ചെയ്യുക", "ਆਈਟਮ ਦਾ ਬਾਰਕੋਡ ਸਕੈਨ ਕਰੋ"),
+    arrayOf("Take photo", "फ़ोटो खींचें", "फोटो काढा", "ફોટો લો", "ছবি তুলুন", "புகைப்படம் எடு", "ఫోటో తీయండి", "ಫೋಟೋ ತೆಗೆಯಿರಿ", "ഫോട്ടോ എടുക്കുക", "ਫੋਟੋ ਖਿੱਚੋ"),
+    arrayOf("Gallery", "गैलरी", "गॅलरी", "ગેલેરી", "গ্যালারি", "கேலரி", "గ్యాలరీ", "ಗ್ಯಾಲರಿ", "ഗാലറി", "ਗੈਲਰੀ"),
+    arrayOf("Camera permission is needed to take a photo", "फ़ोटो खींचने के लिए कैमरा अनुमति चाहिए", "फोटो काढण्यासाठी कॅमेरा परवानगी आवश्यक आहे", "ફોટો લેવા માટે કેમેરા પરવાનગી જરૂરી છે", "ছবি তুলতে ক্যামেরার অনুমতি দরকার", "புகைப்படம் எடுக்க கேமரா அனுமதி தேவை", "ఫోటో తీయడానికి కెమెరా అనుమతి అవసరం", "ಫೋಟೋ ತೆಗೆಯಲು ಕ್ಯಾಮೆರಾ ಅನುಮತಿ ಬೇಕು", "ഫോട്ടോ എടുക്കാൻ ക്യാമറ അനുമതി ആവശ്യമാണ്", "ਫੋਟੋ ਖਿੱਚਣ ਲਈ ਕੈਮਰਾ ਇਜਾਜ਼ਤ ਲੋੜੀਂਦੀ ਹੈ"),
+    arrayOf("Could not use the photo", "फ़ोटो इस्तेमाल नहीं हो सकी", "फोटो वापरता आला नाही", "ફોટો વાપરી શકાયો નથી", "ছবিটি ব্যবহার করা যায়নি", "புகைப்படத்தைப் பயன்படுத்த முடியவில்லை", "ఫోటోను ఉపయోగించలేకపోయాం", "ಫೋಟೋ ಬಳಸಲು ಆಗಲಿಲ್ಲ", "ഫോട്ടോ ഉപയോഗിക്കാൻ കഴിഞ്ഞില്ല", "ਫੋਟੋ ਵਰਤੀ ਨਹੀਂ ਜਾ ਸਕੀ"),
+    arrayOf("Could not open the camera", "कैमरा नहीं खुल सका", "कॅमेरा उघडता आला नाही", "કેમેરા ખુલી શક્યો નથી", "ক্যামেরা খোলা যায়নি", "கேமராவைத் திறக்க முடியவில்லை", "కెమెరా తెరవలేకపోయాం", "ಕ್ಯಾಮೆರಾ ತೆರೆಯಲು ಆಗಲಿಲ್ಲ", "ക്യാമറ തുറക്കാൻ കഴിഞ്ഞില്ല", "ਕੈਮਰਾ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕਿਆ")
 )
 val TR: Map<String, Map<String, String>> =
     ROWS.associate { r -> r[0] to LANGS.indices.associate { LANGS[it] to r[it + 1] } }
@@ -600,6 +610,27 @@ fun printPdf(ctx: Context, f: File) {
     }, null)
 }
 
+// Camera photos are huge and often stored sideways. Shrink to 1280 px, fix rotation, save as JPEG.
+fun savePhoto(src: File, dst: File, maxSide: Int = 1280) {
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(src.absolutePath, o)
+    var s = 1
+    while (o.outWidth / s > maxSide * 2 || o.outHeight / s > maxSide * 2) s *= 2
+    val bmp = BitmapFactory.decodeFile(src.absolutePath, BitmapFactory.Options().apply { inSampleSize = s }) ?: return
+    val deg = when (android.media.ExifInterface(src.absolutePath).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+        6 -> 90f
+        3 -> 180f
+        8 -> 270f
+        else -> 0f
+    }
+    val k = maxSide.toFloat() / maxOf(bmp.width, bmp.height)
+    val m = Matrix()
+    if (k < 1f) m.postScale(k, k)
+    if (deg != 0f) m.postRotate(deg)
+    val out = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+    dst.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+}
+
 // ---------------- UI ----------------
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -967,6 +998,26 @@ fun ItemDialog(cur: Item, isNew: Boolean, onDismiss: () -> Unit, onSave: (Item) 
             image = f.absolutePath
         } catch (e: Exception) { }
     }
+    val camFile = remember { File(File(ctx.cacheDir, "photos").apply { mkdirs() }, "capture.jpg") }
+    val camUri = remember { FileProvider.getUriForFile(ctx, "com.example.groceryqr.fileprovider", camFile) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) try {
+            val f = File(ctx.filesDir, "img_${cur.code}_${System.currentTimeMillis()}.jpg")
+            savePhoto(camFile, f)
+            if (image.isNotEmpty() && image != cur.image) File(image).delete()
+            image = f.absolutePath
+        } catch (e: Exception) { Toast.makeText(ctx, tr("Could not use the photo"), Toast.LENGTH_SHORT).show() }
+    }
+    val camPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            try { camera.launch(camUri) } catch (e: Exception) { Toast.makeText(ctx, tr("Could not open the camera"), Toast.LENGTH_SHORT).show() }
+        } else Toast.makeText(ctx, tr("Camera permission is needed to take a photo"), Toast.LENGTH_LONG).show()
+    }
+    fun launchCam() {
+        if (ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            try { camera.launch(camUri) } catch (e: Exception) { Toast.makeText(ctx, tr("Could not open the camera"), Toast.LENGTH_SHORT).show() }
+        } else camPerm.launch(Manifest.permission.CAMERA)
+    }
     AlertDialog(onDismissRequest = onDismiss,
         title = { Text(tr(if (isNew) "New item" else "Edit item")) },
         text = {
@@ -980,9 +1031,18 @@ fun ItemDialog(cur: Item, isNew: Boolean, onDismiss: () -> Unit, onSave: (Item) 
                 F("Low-stock alert at (optional)", minStock, { minStock = it.filter { c -> c.isDigit() } })
                 F("Expiry date dd-MM-yyyy (optional)", expiry, { expiry = it })
                 F("HSN code (optional)", hsn, { hsn = it.filter { c -> c.isDigit() } })
-                OutlinedButton({ picker.launch("image/*") }, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
-                    Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp))
-                    Text(tr(if (image.isEmpty()) "Add photo" else "Change photo"))
+                if (image.isNotEmpty()) {
+                    val prev = remember(image) { BitmapFactory.decodeFile(image, BitmapFactory.Options().apply { inSampleSize = 2 }) }
+                    if (prev != null) Image(prev.asImageBitmap(), null,
+                        Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({ launchCam() }, Modifier.weight(1f), shape = MaterialTheme.shapes.medium) {
+                        Icon(Icons.Default.PhotoCamera, null); Spacer(Modifier.width(6.dp)); Text(tr("Take photo"))
+                    }
+                    OutlinedButton({ picker.launch("image/*") }, Modifier.weight(1f), shape = MaterialTheme.shapes.medium) {
+                        Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(6.dp)); Text(tr("Gallery"))
+                    }
                 }
             }
         },
@@ -1026,7 +1086,7 @@ fun BillScreen(catalog: MutableList<Item>, bill: MutableMap<String, Pair<Item, I
         Column(Modifier.padding(pad).fillMaxSize()) {
             Column(Modifier.padding(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ scanner.launch(ScanOptions().setPrompt("Scan item barcode").setBeepEnabled(true).setOrientationLocked(false)) },
+                    Button({ scanner.launch(ScanOptions().setPrompt(tr("Scan item barcode")).setBeepEnabled(true).setOrientationLocked(false)) },
                         Modifier.weight(1f).height(56.dp), shape = MaterialTheme.shapes.medium) {
                         Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp))
                         Text(tr("Scan item"), fontWeight = FontWeight.Bold)
