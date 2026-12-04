@@ -13,6 +13,20 @@ import android.os.*
 import android.print.*
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts
@@ -216,7 +230,28 @@ private val ROWS: List<Array<String>> = listOf(
     arrayOf("Gallery", "गैलरी", "गॅलरी", "ગેલેરી", "গ্যালারি", "கேலரி", "గ్యాలరీ", "ಗ್ಯಾಲರಿ", "ഗാലറി", "ਗੈਲਰੀ"),
     arrayOf("Camera permission is needed to take a photo", "फ़ोटो खींचने के लिए कैमरा अनुमति चाहिए", "फोटो काढण्यासाठी कॅमेरा परवानगी आवश्यक आहे", "ફોટો લેવા માટે કેમેરા પરવાનગી જરૂરી છે", "ছবি তুলতে ক্যামেরার অনুমতি দরকার", "புகைப்படம் எடுக்க கேமரா அனுமதி தேவை", "ఫోటో తీయడానికి కెమెరా అనుమతి అవసరం", "ಫೋಟೋ ತೆಗೆಯಲು ಕ್ಯಾಮೆರಾ ಅನುಮತಿ ಬೇಕು", "ഫോട്ടോ എടുക്കാൻ ക്യാമറ അനുമതി ആവശ്യമാണ്", "ਫੋਟੋ ਖਿੱਚਣ ਲਈ ਕੈਮਰਾ ਇਜਾਜ਼ਤ ਲੋੜੀਂਦੀ ਹੈ"),
     arrayOf("Could not use the photo", "फ़ोटो इस्तेमाल नहीं हो सकी", "फोटो वापरता आला नाही", "ફોટો વાપરી શકાયો નથી", "ছবিটি ব্যবহার করা যায়নি", "புகைப்படத்தைப் பயன்படுத்த முடியவில்லை", "ఫోటోను ఉపయోగించలేకపోయాం", "ಫೋಟೋ ಬಳಸಲು ಆಗಲಿಲ್ಲ", "ഫോട്ടോ ഉപയോഗിക്കാൻ കഴിഞ്ഞില്ല", "ਫੋਟੋ ਵਰਤੀ ਨਹੀਂ ਜਾ ਸਕੀ"),
-    arrayOf("Could not open the camera", "कैमरा नहीं खुल सका", "कॅमेरा उघडता आला नाही", "કેમેરા ખુલી શક્યો નથી", "ক্যামেরা খোলা যায়নি", "கேமராவைத் திறக்க முடியவில்லை", "కెమెరా తెరవలేకపోయాం", "ಕ್ಯಾಮೆರಾ ತೆರೆಯಲು ಆಗಲಿಲ್ಲ", "ക്യാമറ തുറക്കാൻ കഴിഞ്ഞില്ല", "ਕੈਮਰਾ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕਿਆ")
+    arrayOf("Could not open the camera", "कैमरा नहीं खुल सका", "कॅमेरा उघडता आला नाही", "કેમેરા ખુલી શક્યો નથી", "ক্যামেরা খোলা যায়নি", "கேமராவைத் திறக்க முடியவில்லை", "కెమెరా తెరవలేకపోయాం", "ಕ್ಯಾಮೆರಾ ತೆರೆಯಲು ಆಗಲಿಲ್ಲ", "ക്യാമറ തുറക്കാൻ കഴിഞ്ഞില്ല", "ਕੈਮਰਾ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕਿਆ"),
+    arrayOf("Good morning", "सुप्रभात", "शुभ प्रभात", "સુપ્રભાત", "শুভ সকাল", "காலை வணக்கம்", "శుభోదయం", "ಶುಭೋದಯ", "സുപ്രഭാതം", "ਸ਼ੁਭ ਸਵੇਰ"),
+    arrayOf("Good afternoon", "शुभ दोपहर", "शुभ दुपार", "શુભ બપોર", "শুভ অপরাহ্ন", "மதிய வணக்கம்", "శుభ మధ్యాహ్నం", "ಶುಭ ಮಧ್ಯಾಹ್ನ", "ശുഭ ഉച്ച", "ਸ਼ੁਭ ਦੁਪਹਿਰ"),
+    arrayOf("Good evening", "शुभ संध्या", "शुभ संध्याकाळ", "શુભ સાંજ", "শুভ সন্ধ্যা", "மாலை வணக்கம்", "శుభ సాయంత్రం", "ಶುಭ ಸಂಜೆ", "ശുഭ സായാഹ്നം", "ਸ਼ੁਭ ਸ਼ਾਮ"),
+    arrayOf("About", "परिचय", "माहिती", "વિશે", "সম্পর্কে", "பற்றி", "గురించి", "ಕುರಿತು", "കുറിച്ച്", "ਬਾਰੇ"),
+    arrayOf("Version", "संस्करण", "आवृत्ती", "સંસ્કરણ", "সংস্করণ", "பதிப்பு", "వెర్షన్", "ಆವೃತ್ತಿ", "പതിപ്പ്", "ਵਰਜਨ"),
+    arrayOf("Developed by", "निर्माता", "निर्माते", "વિકસાવનાર", "নির্মাতা", "உருவாக்கியவர்", "అభివృద్ధి చేసినవారు", "ಅಭಿವೃದ್ಧಿಪಡಿಸಿದವರು", "വികസിപ്പിച്ചത്", "ਬਣਾਉਣ ਵਾਲੇ"),
+    arrayOf("Visit our website", "हमारी वेबसाइट देखें", "आमची वेबसाइट पहा", "અમારી વેબસાઇટ જુઓ", "আমাদের ওয়েবসাইট দেখুন", "எங்கள் இணையதளத்தைப் பாருங்கள்", "మా వెబ్‌సైట్‌ను సందర్శించండి", "ನಮ್ಮ ವೆಬ್‌ಸೈಟ್ ನೋಡಿ", "ഞങ്ങളുടെ വെബ്സൈറ്റ് സന്ദർശിക്കുക", "ਸਾਡੀ ਵੈੱਬਸਾਈਟ ਵੇਖੋ"),
+    arrayOf("Last 7 days", "पिछले 7 दिन", "गेले 7 दिवस", "છેલ્લા 7 દિવસ", "গত 7 দিন", "கடந்த 7 நாட்கள்", "గత 7 రోజులు", "ಕಳೆದ 7 ದಿನಗಳು", "കഴിഞ്ഞ 7 ദിവസം", "ਪਿਛਲੇ 7 ਦਿਨ"),
+    arrayOf("Customer dues", "ग्राहक बकाया", "ग्राहक थकबाकी", "ગ્રાહક બાકી", "গ্রাহকের বকেয়া", "வாடிக்கையாளர் நிலுவை", "కస్టమర్ బకాయిలు", "ಗ್ರಾಹಕರ ಬಾಕಿ", "ഉപഭോക്തൃ കുടിശ്ശിക", "ਗਾਹਕ ਬਕਾਇਆ"),
+    arrayOf("Pending payments", "बाकी भुगतान", "प्रलंबित पेमेंट", "બાકી ચુકવણી", "বাকি পেমেন্ট", "நிலுவை பணம்", "పెండింగ్ చెల్లింపులు", "ಬಾಕಿ ಪಾವತಿಗಳು", "ബാക്കി പേയ്‌മെന്റുകൾ", "ਬਕਾਇਆ ਭੁਗਤਾਨ"),
+    arrayOf("No pending dues.\nAll bills are paid.", "कोई बकाया नहीं।\nसभी बिल चुकता हैं।", "कोणतीही थकबाकी नाही.\nसर्व बिले भरली आहेत.", "કોઈ બાકી રકમ નથી.\nબધા બિલ ચૂકવાઈ ગયા છે.", "কোনো বকেয়া নেই।\nসব বিল পরিশোধিত।", "நிலுவை எதுவும் இல்லை.\nஅனைத்து பில்களும் செலுத்தப்பட்டன.", "బకాయిలు ఏవీ లేవు.\nఅన్ని బిల్లులు చెల్లించబడ్డాయి.", "ಯಾವುದೇ ಬಾಕಿ ಇಲ್ಲ.\nಎಲ್ಲಾ ಬಿಲ್‌ಗಳು ಪಾವತಿಯಾಗಿವೆ.", "കുടിശ്ശികയൊന്നുമില്ല.\nഎല്ലാ ബില്ലുകളും അടച്ചു.", "ਕੋਈ ਬਕਾਇਆ ਨਹੀਂ।\nਸਾਰੇ ਬਿੱਲ ਭੁਗਤਾਨ ਹੋ ਗਏ ਹਨ।"),
+    arrayOf("Total pending", "कुल बकाया", "एकूण थकबाकी", "કુલ બાકી", "মোট বকেয়া", "மொத்த நிலுவை", "మొత్తం బకాయి", "ಒಟ್ಟು ಬಾಕಿ", "ആകെ കുടിശ്ശിക", "ਕੁੱਲ ਬਕਾਇਆ"),
+    arrayOf("Mark as paid", "भुगतान हुआ चिह्नित करें", "भरले म्हणून नोंदवा", "ચૂકવેલ તરીકે ચિહ્નિત કરો", "পরিশোধিত চিহ্নিত করুন", "செலுத்தியதாகக் குறி", "చెల్లించినట్లు గుర్తించండి", "ಪಾವತಿಸಿದೆ ಎಂದು ಗುರುತಿಸಿ", "അടച്ചതായി അടയാളപ്പെടുത്തുക", "ਭੁਗਤਾਨ ਹੋਇਆ ਚਿੰਨ੍ਹਿਤ ਕਰੋ"),
+    arrayOf("Send reminder", "रिमाइंडर भेजें", "रिमाइंडर पाठवा", "રિમાઇન્ડર મોકલો", "রিমাইন্ডার পাঠান", "நினைவூட்டல் அனுப்பு", "రిమైండర్ పంపండి", "ರಿಮೈಂಡರ್ ಕಳುಹಿಸಿ", "റിമൈൻഡർ അയയ്ക്കുക", "ਰਿਮਾਈਂਡਰ ਭੇਜੋ"),
+    arrayOf("Marked as paid", "भुगतान हुआ चिह्नित किया", "भरले म्हणून नोंदवले", "ચૂકવેલ તરીકે ચિહ્નિત કર્યું", "পরিশোধিত চিহ্নিত হয়েছে", "செலுத்தியதாகக் குறிக்கப்பட்டது", "చెల్లించినట్లు గుర్తించబడింది", "ಪಾವತಿಸಿದೆ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ", "അടച്ചതായി അടയാളപ്പെടുത്തി", "ਭੁਗਤਾਨ ਹੋਇਆ ਚਿੰਨ੍ਹਿਤ ਕੀਤਾ"),
+    arrayOf("Confirm", "पुष्टि करें", "निश्चित करा", "કન્ફર્મ કરો", "নিশ্চিত করুন", "உறுதிசெய்", "నిర్ధారించండి", "ದೃಢೀಕರಿಸಿ", "സ്ഥിരീകരിക്കുക", "ਪੁਸ਼ਟੀ ਕਰੋ"),
+    arrayOf("Stock and alerts", "स्टॉक और अलर्ट", "स्टॉक आणि अलर्ट", "સ્ટોક અને એલર્ટ", "স্টক ও সতর্কতা", "இருப்பு & எச்சரிக்கைகள்", "స్టాక్ & హెచ్చరికలు", "ಸ್ಟಾಕ್ ಮತ್ತು ಎಚ್ಚರಿಕೆಗಳು", "സ്റ്റോക്കും മുന്നറിയിപ്പുകളും", "ਸਟਾਕ ਅਤੇ ਅਲਰਟ"),
+    arrayOf("Restock and alerts", "रीस्टॉक और अलर्ट", "रीस्टॉक आणि अलर्ट", "રીસ્ટોક અને એલર્ટ", "রিস্টক ও সতর্কতা", "மீண்டும் நிரப்பு & எச்சரிக்கை", "రీస్టాక్ & హెచ్చరికలు", "ರೀಸ್ಟಾಕ್ ಮತ್ತು ಎಚ್ಚರಿಕೆ", "റീസ്റ്റോക്കും മുന്നറിയിപ്പും", "ਰੀਸਟਾਕ ਅਤੇ ਅਲਰਟ"),
+    arrayOf("Low stock", "कम स्टॉक", "कमी स्टॉक", "ઓછો સ્ટોક", "কম স্টক", "குறைந்த இருப்பு", "తక్కువ స్టాక్", "ಕಡಿಮೆ ಸ್ಟಾಕ್", "കുറഞ്ഞ സ്റ്റോക്ക്", "ਘੱਟ ਸਟਾਕ"),
+    arrayOf("Expiring", "समाप्त होने वाले", "मुदत संपत आलेले", "સમાપ્ત થનાર", "মেয়াদ শেষের কাছে", "காலாவதியாகும்", "గడువు ముగిసే", "ಅವಧಿ ಮುಗಿಯುವ", "കാലാവധി തീരുന്ന", "ਮਿਆਦ ਮੁੱਕਣ ਵਾਲੀਆਂ"),
+    arrayOf("No items here.\nAdd a stock quantity when you edit an item.", "यहाँ कोई आइटम नहीं।\nआइटम बदलते समय स्टॉक मात्रा जोड़ें।", "येथे कोणताही आयटम नाही.\nआयटम बदलताना स्टॉक संख्या जोडा.", "અહીં કોઈ આઇટમ નથી.\nઆઇટમ બદલતી વખતે સ્ટોક જથ્થો ઉમેરો.", "এখানে কোনো আইটেম নেই।\nআইটেম সম্পাদনার সময় স্টকের পরিমাণ যোগ করুন।", "இங்கு பொருட்கள் இல்லை.\nபொருளைத் திருத்தும்போது இருப்பு அளவைச் சேர்க்கவும்.", "ఇక్కడ వస్తువులు లేవు.\nవస్తువును మార్చేటప్పుడు స్టాక్ పరిమాణాన్ని జోడించండి.", "ಇಲ್ಲಿ ಐಟಂಗಳಿಲ್ಲ.\nಐಟಂ ಬದಲಿಸುವಾಗ ಸ್ಟಾಕ್ ಪ್ರಮಾಣ ಸೇರಿಸಿ.", "ഇവിടെ ഇനങ്ങളില്ല.\nഇനം തിരുത്തുമ്പോൾ സ്റ്റോക്ക് അളവ് ചേർക്കുക.", "ਇੱਥੇ ਕੋਈ ਆਈਟਮ ਨਹੀਂ।\nਆਈਟਮ ਬਦਲਦੇ ਸਮੇਂ ਸਟਾਕ ਮਾਤਰਾ ਜੋੜੋ।")
 )
 val TR: Map<String, Map<String, String>> =
     ROWS.associate { r -> r[0] to LANGS.indices.associate { LANGS[it] to r[it + 1] } }
@@ -576,6 +611,8 @@ fun drawPage(c: Canvas, inv: Invoice, biz: Biz, chunk: List<Line>, startNo: Int,
     }
     t(biz.footer, 30f, 810f, 10f)
     t("Page $pg/$pgs", 565f, 810f, 10f, right = true)
+    p.color = Color.GRAY
+    t("Generated by GallaMate\u2122  |  KOTME TECHNOLOGIES  |  www.KotmeTechnologies.com", 30f, 828f, 8f)
 }
 
 fun makePdf(ctx: Context, inv: Invoice, biz: Biz): File {
@@ -640,22 +677,28 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+const val COMPANY = "KOTME TECHNOLOGIES"
+const val SITE = "www.KotmeTechnologies.com"
+val BrandBrush = Brush.linearGradient(listOf(UiColor(0xFF0A2259), UiColor(0xFF1B49B0)))
+val AccentBrush = Brush.horizontalGradient(listOf(UiColor(0xFFF26B00), UiColor(0xFFFFB347)))
+val AccentOrange = UiColor(0xFFF26B00)
+
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
     val scheme = if (isSystemInDarkTheme()) darkColorScheme(
-        primary = UiColor(0xFF6FD3A0), onPrimary = UiColor(0xFF00391F),
-        primaryContainer = UiColor(0xFF0E4B33), onPrimaryContainer = UiColor(0xFFC8F5DD),
-        secondary = UiColor(0xFFFFB454), background = UiColor(0xFF0F1512), onBackground = UiColor(0xFFE1E8E3),
-        surface = UiColor(0xFF18211C), onSurface = UiColor(0xFFE1E8E3),
-        surfaceVariant = UiColor(0xFF22302A), onSurfaceVariant = UiColor(0xFFB6C4BB),
-        outline = UiColor(0xFF5A6B61), error = UiColor(0xFFFFB4AB))
+        primary = UiColor(0xFF9DB8FF), onPrimary = UiColor(0xFF0A1F4D),
+        primaryContainer = UiColor(0xFF1B3A86), onPrimaryContainer = UiColor(0xFFDCE5FF),
+        secondary = UiColor(0xFFFFA45C), background = UiColor(0xFF0D1220), onBackground = UiColor(0xFFE3E7F2),
+        surface = UiColor(0xFF151B2E), onSurface = UiColor(0xFFE3E7F2),
+        surfaceVariant = UiColor(0xFF232B44), onSurfaceVariant = UiColor(0xFFB7C0D8),
+        outline = UiColor(0xFF56627F), error = UiColor(0xFFFFB4AB))
     else lightColorScheme(
-        primary = UiColor(0xFF0F6B4A), onPrimary = UiColor.White,
-        primaryContainer = UiColor(0xFFD3F2E1), onPrimaryContainer = UiColor(0xFF06382A),
-        secondary = UiColor(0xFFE08A00), background = UiColor(0xFFF3F6F4), onBackground = UiColor(0xFF161C19),
-        surface = UiColor.White, onSurface = UiColor(0xFF161C19),
-        surfaceVariant = UiColor(0xFFE6EEE9), onSurfaceVariant = UiColor(0xFF48554E),
-        outline = UiColor(0xFFA9B7AF), error = UiColor(0xFFB3261E))
+        primary = UiColor(0xFF14357F), onPrimary = UiColor.White,
+        primaryContainer = UiColor(0xFFDCE5FF), onPrimaryContainer = UiColor(0xFF0A1F4D),
+        secondary = UiColor(0xFFF26B00), background = UiColor(0xFFF5F7FB), onBackground = UiColor(0xFF141A2B),
+        surface = UiColor.White, onSurface = UiColor(0xFF141A2B),
+        surfaceVariant = UiColor(0xFFE8ECF6), onSurfaceVariant = UiColor(0xFF4A5470),
+        outline = UiColor(0xFFAAB3C8), error = UiColor(0xFFBA1A1A))
     MaterialTheme(colorScheme = scheme,
         shapes = Shapes(small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(14.dp),
             large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(28.dp)),
@@ -670,11 +713,15 @@ fun Page(title: String, onBack: () -> Unit, content: @Composable (PaddingValues)
     Scaffold(
         containerColor = cs.background,
         topBar = {
-            TopAppBar(title = { Text(tr(title), fontWeight = FontWeight.SemiBold) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back") } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = cs.primary, titleContentColor = cs.onPrimary,
-                    navigationIconContentColor = cs.onPrimary, actionIconContentColor = cs.onPrimary),
-                modifier = Modifier.shadow(4.dp))
+            Column(Modifier.shadow(6.dp)) {
+                TopAppBar(title = { Text(tr(title), fontWeight = FontWeight.SemiBold) },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back") } },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = UiColor.Transparent,
+                        titleContentColor = UiColor.White, navigationIconContentColor = UiColor.White,
+                        actionIconContentColor = UiColor.White),
+                    modifier = Modifier.background(BrandBrush))
+                Box(Modifier.fillMaxWidth().height(3.dp).background(AccentBrush))
+            }
         },
         content = content)
 }
@@ -771,7 +818,7 @@ fun SumRow(label: String, value: String, big: Boolean = false) {
 fun SoftCard(mod: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Card(mod, shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(1.dp), content = content)
+        elevation = CardDefaults.cardElevation(2.dp), content = content)
 }
 
 @Composable
@@ -784,34 +831,100 @@ fun Stepper(q: Int, onMinus: () -> Unit, onPlus: () -> Unit) {
 }
 
 @Composable
+fun Entrance(mod: Modifier = Modifier, delayMs: Int = 0, content: @Composable () -> Unit) {
+    var on by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(delayMs.toLong()); on = true }
+    val a by animateFloatAsState(if (on) 1f else 0f, tween(450), label = "entrance")
+    Box(mod.graphicsLayer { alpha = a; translationY = (1f - a) * 40f }) { content() }
+}
+
+@Composable
+fun Splash(onDone: () -> Unit) {
+    var go by remember { mutableStateOf(false) }
+    val a by animateFloatAsState(if (go) 1f else 0f, tween(900), label = "splash")
+    LaunchedEffect(Unit) { go = true; delay(2100); onDone() }
+    Box(Modifier.fillMaxSize().background(BrandBrush), contentAlignment = Alignment.Center) {
+        Column(Modifier.graphicsLayer { alpha = a; scaleX = 0.85f + 0.15f * a; scaleY = 0.85f + 0.15f * a },
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(painterResource(R.drawable.gallamate_logo), "GallaMate",
+                Modifier.size(170.dp).clip(RoundedCornerShape(36.dp)).background(UiColor.White))
+            Spacer(Modifier.height(22.dp))
+            Text("GallaMate\u2122", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = UiColor.White)
+            Text("Har Dukaan Ka Smart Hisaab", color = UiColor.White.copy(alpha = 0.85f))
+            Spacer(Modifier.height(40.dp))
+            Text("by", color = UiColor.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall)
+            Text(COMPANY, color = UiColor.White, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
+        }
+    }
+}
+
+fun openSite(ctx: Context) {
+    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.kotmetechnologies.com"))) }
+    catch (e: Exception) { Toast.makeText(ctx, SITE, Toast.LENGTH_SHORT).show() }
+}
+
+fun sendWhatsApp(ctx: Context, phone: String, text: String) {
+    val d = phone.filter { it.isDigit() }
+    try {
+        if (d.length >= 10) {
+            val num = if (d.length == 10) "91$d" else d
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$num?text=" + Uri.encode(text))))
+        } else {
+            val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
+            ctx.startActivity(Intent.createChooser(i, "Share"))
+        }
+    } catch (e: Exception) { Toast.makeText(ctx, tr("Could not open sharing"), Toast.LENGTH_SHORT).show() }
+}
+
+@Composable
 fun App() {
     val ctx = LocalContext.current
     var screen by remember { mutableStateOf("home") }
     var editNo by remember { mutableStateOf("") }
+    var splashDone by rememberSaveable { mutableStateOf(false) }
     val catalog = remember { mutableStateListOf<Item>().apply { addAll(loadItems(ctx)) } }
     val invs = remember { mutableStateListOf<Invoice>().apply { addAll(loadInv(ctx)) } }
     val bill = remember { mutableStateMapOf<String, Pair<Item, Int>>() }
-    when (screen) {
-        "barcodes" -> BarcodeScreen(catalog) { screen = "home" }
-        "bill" -> BillScreen(catalog, bill, invs, { screen = "home" }) { no -> editNo = no; screen = "edit" }
-        "invoices" -> InvoiceList(invs, { screen = "home" }) { no -> editNo = no; screen = "edit" }
-        "edit" -> InvoiceEdit(editNo, invs) { screen = "invoices" }
-        "settings" -> SettingsScreen { screen = "home" }
-        "reports" -> ReportsScreen(invs) { screen = "home" }
-        "backup" -> BackupScreen(catalog, invs) { screen = "home" }
-        else -> Home(catalog, invs) { screen = it }
+    if (!splashDone) {
+        Splash { splashDone = true }
+    } else {
+        key(screen) {
+            Entrance(Modifier.fillMaxSize()) {
+                when (screen) {
+                    "barcodes" -> BarcodeScreen(catalog) { screen = "home" }
+                    "bill" -> BillScreen(catalog, bill, invs, { screen = "home" }) { no -> editNo = no; screen = "edit" }
+                    "invoices" -> InvoiceList(invs, { screen = "home" }) { no -> editNo = no; screen = "edit" }
+                    "edit" -> InvoiceEdit(editNo, invs) { screen = "invoices" }
+                    "settings" -> SettingsScreen { screen = "home" }
+                    "reports" -> ReportsScreen(invs) { screen = "home" }
+                    "backup" -> BackupScreen(catalog, invs) { screen = "home" }
+                    "dues" -> DuesScreen(invs) { screen = "home" }
+                    "stock" -> StockScreen(catalog) { screen = "home" }
+                    "about" -> AboutScreen { screen = "home" }
+                    else -> Home(catalog, invs) { screen = it }
+                }
+            }
+        }
     }
 }
 
 @Composable
-fun Tile(title: String, sub: String, icon: ImageVector, mod: Modifier, onClick: () -> Unit) {
+fun Tile(title: String, sub: String, icon: ImageVector, mod: Modifier, delayMs: Int = 0, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Card(mod.height(140.dp).clickable(onClick = onClick), shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = cs.surface),
-        elevation = CardDefaults.cardElevation(2.dp)) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val press by animateFloatAsState(if (pressed) 0.95f else 1f, spring(), label = "press")
+    var on by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(delayMs.toLong()); on = true }
+    val a by animateFloatAsState(if (on) 1f else 0f, tween(450), label = "tile")
+    Card(mod.height(140.dp)
+        .graphicsLayer { alpha = a; translationY = (1f - a) * 40f; scaleX = press; scaleY = press }
+        .clickable(interactionSource = src, indication = LocalIndication.current, onClick = onClick),
+        shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = cs.surface),
+        elevation = CardDefaults.cardElevation(3.dp)) {
         Column(Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(cs.primaryContainer),
-                contentAlignment = Alignment.Center) { Icon(icon, null, tint = cs.onPrimaryContainer) }
+            Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(cs.primary, cs.secondary))),
+                contentAlignment = Alignment.Center) { Icon(icon, null, tint = UiColor.White) }
             Column {
                 Text(tr(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(tr(sub), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
@@ -821,18 +934,53 @@ fun Tile(title: String, sub: String, icon: ImageVector, mod: Modifier, onClick: 
 }
 
 @Composable
-fun Stat(label: String, value: String, mod: Modifier) {
+fun StatCard(label: String, target: Double, money: Boolean, mod: Modifier) {
     val cs = MaterialTheme.colorScheme
-    Card(mod, shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = cs.surfaceVariant)) {
+    var go by remember { mutableStateOf(false) }
+    LaunchedEffect(target) { go = true }
+    val v by animateFloatAsState(if (go) target.toFloat() else 0f, tween(1000), label = "count")
+    val shown = if (go && v == target.toFloat()) target else v.toDouble()
+    Card(mod, shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = cs.surface),
+        elevation = CardDefaults.cardElevation(3.dp)) {
         Column(Modifier.padding(16.dp)) {
-            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = cs.primary)
-            Text(tr(label), color = cs.onSurfaceVariant)
+            Text(if (money) rs(shown) else shown.toInt().toString(), style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold, color = cs.primary)
+            Text(tr(label), color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+fun SalesChart(values: List<Double>, labels: List<String>) {
+    val cs = MaterialTheme.colorScheme
+    var go by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { go = true }
+    val prog by animateFloatAsState(if (go) 1f else 0f, tween(900), label = "chart")
+    val mx = maxOf(values.maxOrNull() ?: 0.0, 1.0)
+    Column {
+        Row(Modifier.fillMaxWidth().height(120.dp), verticalAlignment = Alignment.Bottom) {
+            values.forEach { v ->
+                val h = (v / mx).toFloat() * prog
+                Box(Modifier.weight(1f).padding(horizontal = 6.dp).fillMaxHeight(maxOf(h, 0.03f))
+                    .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                    .background(Brush.verticalGradient(listOf(cs.secondary, cs.primary))))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            labels.forEach { l ->
+                Text(l, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant)
+            }
         }
     }
 }
 
 @Composable
 fun Home(catalog: List<Item>, invs: List<Invoice>, go: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val biz = remember { loadBiz(ctx) }
+    var showLang by remember { mutableStateOf(false) }
     val today = SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(Date())
     val todaySales = invs.filter { it.date.startsWith(today) }.sumOf { totals(it.lines, it.discount).third }
     val monthSales = invs.filter { it.date.length >= 10 && it.date.substring(3, 10) == today.substring(3) }
@@ -840,735 +988,230 @@ fun Home(catalog: List<Item>, invs: List<Invoice>, go: (String) -> Unit) {
     val pending = invs.filter { !it.paid }.sumOf { totals(it.lines, it.discount).third }
     val low = catalog.count { it.minStock > 0 && it.stock <= it.minStock }
     val expiring = catalog.count { (daysToExpiry(it.expiry) ?: 999) <= 30 }
-    val ctx = LocalContext.current
-    val biz = remember { loadBiz(ctx) }
-    var showLang by remember { mutableStateOf(false) }
-    val cs = MaterialTheme.colorScheme
+    val dayFmt = SimpleDateFormat("dd-MM-yyyy", Locale.getDefault())
+    val lblFmt = SimpleDateFormat("EEE", Locale(appLang))
+    val cal = Calendar.getInstance(); cal.add(Calendar.DAY_OF_YEAR, -6)
+    val labels = ArrayList<String>(); val vals = ArrayList<Double>()
+    for (k in 0..6) {
+        val d = dayFmt.format(cal.time)
+        labels.add(lblFmt.format(cal.time))
+        vals.add(invs.filter { it.date.startsWith(d) }.sumOf { totals(it.lines, it.discount).third })
+        cal.add(Calendar.DAY_OF_YEAR, 1)
+    }
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    val greet = if (hour < 12) "Good morning" else if (hour < 17) "Good afternoon" else "Good evening"
+    val year = Calendar.getInstance().get(Calendar.YEAR)
     Column(Modifier.fillMaxSize().background(cs.background).verticalScroll(rememberScrollState())) {
-        Row(Modifier.fillMaxWidth()
-            .background(cs.primary, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-            .padding(24.dp, 32.dp, 24.dp, 28.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Image(painterResource(R.drawable.gallamate_logo), "GallaMate logo",
-                Modifier.size(84.dp).clip(RoundedCornerShape(20.dp)).background(UiColor.White))
-            Column(Modifier.weight(1f)) {
-                Text(biz.name.ifBlank { "GallaMate" }, style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold, color = cs.onPrimary)
-                Text(tr("Barcode billing and GST invoices"), color = cs.onPrimary.copy(alpha = 0.8f))
+        Column(Modifier.fillMaxWidth()
+            .background(BrandBrush, RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
+            .padding(24.dp, 28.dp, 24.dp, 28.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Image(painterResource(R.drawable.gallamate_logo), "GallaMate logo",
+                    Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(UiColor.White))
+                Column(Modifier.weight(1f)) {
+                    Text(tr(greet), color = UiColor.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodyMedium)
+                    Text(if (biz.name.isBlank()) "GallaMate\u2122" else biz.name, style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold, color = UiColor.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(tr("Barcode billing and GST invoices"), color = UiColor.White.copy(alpha = 0.75f),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                IconButton(onClick = { showLang = true }) { Icon(Icons.Default.Language, "Language", tint = UiColor.White) }
             }
-            IconButton(onClick = { showLang = true }) { Icon(Icons.Default.Language, "Language", tint = cs.onPrimary) }
+            Spacer(Modifier.height(20.dp))
+            Button({ go("bill") }, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = AccentOrange, contentColor = UiColor.White)) {
+                Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(10.dp))
+                Text(tr("New bill"), fontWeight = FontWeight.Bold)
+            }
         }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Stat("Today's sales", rs(todaySales), Modifier.weight(1f))
-                Stat("This month", rs(monthSales), Modifier.weight(1f))
+                StatCard("Today's sales", todaySales, true, Modifier.weight(1f))
+                StatCard("This month", monthSales, true, Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Stat("Pending dues", rs(pending), Modifier.weight(1f))
-                Stat("Low stock items", low.toString(), Modifier.weight(1f))
+                StatCard("Pending dues", pending, true, Modifier.weight(1f))
+                StatCard("Low stock items", low.toDouble(), false, Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Stat("Expiring / expired", expiring.toString(), Modifier.weight(1f))
-                Stat("Invoices", invs.size.toString(), Modifier.weight(1f))
+                StatCard("Expiring / expired", expiring.toDouble(), false, Modifier.weight(1f))
+                StatCard("Invoices", invs.size.toDouble(), false, Modifier.weight(1f))
+            }
+            SoftCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(tr("Last 7 days"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    SalesChart(vals, labels)
+                }
             }
         }
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("Barcodes", "${catalog.size} ${tr("items, labels")}", Icons.Default.QrCode, Modifier.weight(1f)) { go("barcodes") }
-                Tile("New bill", "Scan and invoice", Icons.Default.QrCodeScanner, Modifier.weight(1f)) { go("bill") }
+                Tile("Barcodes", "${catalog.size} ${tr("items, labels")}", Icons.Default.QrCode, Modifier.weight(1f), 0) { go("barcodes") }
+                Tile("Invoices", "View, edit, print", Icons.Default.Description, Modifier.weight(1f), 60) { go("invoices") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("Invoices", "View, edit, print", Icons.Default.Description, Modifier.weight(1f)) { go("invoices") }
-                Tile("Settings", "Template, printer", Icons.Default.Settings, Modifier.weight(1f)) { go("settings") }
+                Tile("Customer dues", "Pending payments", Icons.Default.AccountBalanceWallet, Modifier.weight(1f), 120) { go("dues") }
+                Tile("Stock", "Restock and alerts", Icons.Default.ShoppingCart, Modifier.weight(1f), 180) { go("stock") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("GST reports", "Summary, CSV, PDF", Icons.Default.Assessment, Modifier.weight(1f)) { go("reports") }
-                Tile("Backup", "Save / restore data", Icons.Default.Backup, Modifier.weight(1f)) { go("backup") }
+                Tile("GST reports", "Summary, CSV, PDF", Icons.Default.Assessment, Modifier.weight(1f), 240) { go("reports") }
+                Tile("Backup", "Save / restore data", Icons.Default.Backup, Modifier.weight(1f), 300) { go("backup") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Tile("Settings", "Template, printer", Icons.Default.Settings, Modifier.weight(1f), 360) { go("settings") }
+                Tile("About", "KOTME TECHNOLOGIES", Icons.Default.Info, Modifier.weight(1f), 420) { go("about") }
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("GallaMate\u2122  \u2022  $COMPANY", style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant)
+            Text("\u00A9 $year  $SITE", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
+                modifier = Modifier.clickable { openSite(ctx) }.padding(6.dp))
+        }
     }
     if (showLang) LanguageDialog { showLang = false }
 }
 
 @Composable
-fun BarcodeScreen(catalog: MutableList<Item>, onBack: () -> Unit) {
+fun AboutScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    var editing by remember { mutableStateOf<Item?>(null) }
-    var isNew by remember { mutableStateOf(false) }
-    var show by remember { mutableStateOf<Item?>(null) }
-    var del by remember { mutableStateOf<Item?>(null) }
-    var q by remember { mutableStateOf("") }
-    Page("Barcodes", onBack) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            if (catalog.isEmpty()) EmptyState(Icons.Default.QrCode, "No items yet.\nTap Add item to create your first barcode.")
-            else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 96.dp)) {
-                item { F("Search items", q, { q = it }) }
-                items(catalog.filter { q.isBlank() || it.name.contains(q, true) || it.code.contains(q, true) }, key = { it.code }) { itm ->
+    val ver = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "1.0" } catch (e: Exception) { "1.0" } }
+    val year = Calendar.getInstance().get(Calendar.YEAR)
+    Page("About", onBack) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Image(painterResource(R.drawable.gallamate_logo), "GallaMate",
+                Modifier.size(140.dp).clip(RoundedCornerShape(28.dp)).background(UiColor.White))
+            Text("GallaMate\u2122", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text("Har Dukaan Ka Smart Hisaab", color = cs.secondary, fontWeight = FontWeight.SemiBold)
+            Text(tr("Version") + " " + ver, color = cs.onSurfaceVariant)
+            SoftCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("Developed by"), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                    Text(COMPANY, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = cs.primary)
+                    Text("IT and engineering services", color = cs.onSurfaceVariant)
+                    Button({ openSite(ctx) }, shape = MaterialTheme.shapes.medium) { Text(SITE) }
+                    Text(tr("Visit our website"), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+            }
+            Text("GallaMate\u2122 is a trademark of $COMPANY. All rights reserved.", style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+            Text("\u00A9 $year $COMPANY", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+fun DuesScreen(invs: MutableList<Invoice>, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val unpaid = invs.filter { !it.paid }
+    val groups = unpaid.groupBy { it.customer.trim() }
+    val total = unpaid.sumOf { totals(it.lines, it.discount).third }
+    var payFor by remember { mutableStateOf<Invoice?>(null) }
+    var mode by remember { mutableStateOf("Cash") }
+    Page("Customer dues", onBack) { pad ->
+        if (unpaid.isEmpty()) {
+            Box(Modifier.padding(pad).fillMaxSize()) { EmptyState(Icons.Default.AccountBalanceWallet, "No pending dues.\nAll bills are paid.") }
+        } else {
+            LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
+                item {
                     SoftCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Thumb(itm)
-                            Column(Modifier.weight(1f)) {
-                                Text("${itm.name} ${itm.size}", style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(rs(itm.price), fontWeight = FontWeight.Bold, color = cs.primary)
-                                    PillChip("${tr("GST")} ${itm.gst}%")
-                                    if (itm.minStock > 0 || itm.stock > 0) PillChip("${tr("Stock")} ${itm.stock}", itm.minStock > 0 && itm.stock <= itm.minStock)
+                        Column(Modifier.padding(16.dp)) { SumRow("Total pending", rs(total), true) }
+                    }
+                }
+                groups.forEach { (name, list) ->
+                    item(key = "g_$name") {
+                        SoftCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Avatar(name.ifBlank { "W" })
+                                    Column(Modifier.weight(1f)) {
+                                        Text(name.ifBlank { tr("Walk-in customer") }, fontWeight = FontWeight.Bold)
+                                        Text("${list.size} ${tr("invoices")}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                                    }
+                                    Text(rs(list.sumOf { totals(it.lines, it.discount).third }), fontWeight = FontWeight.Bold, color = cs.error)
                                 }
-                                expiryChip(itm.expiry)?.let { PillChip(it.first, it.second) }
-                                Text(itm.code, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                                list.forEach { inv ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(inv.no, fontWeight = FontWeight.SemiBold)
+                                            Text(inv.date, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                                        }
+                                        Text(rs(totals(inv.lines, inv.discount).third))
+                                        TextButton({ payFor = inv; mode = "Cash" }) { Text(tr("Mark as paid")) }
+                                    }
+                                }
+                                OutlinedButton({
+                                    val biz = loadBiz(ctx)
+                                    val amt = list.sumOf { totals(it.lines, it.discount).third }
+                                    val sb = StringBuilder("Hello" + (if (name.isNotBlank()) " $name" else "") + ",\n")
+                                    sb.append("This is a friendly reminder from *${biz.name.ifBlank { "our shop" }}*.\n")
+                                    sb.append("Pending amount: *Rs ${fmt(amt)}* (${list.joinToString { it.no }}).\n")
+                                    if (biz.upi.isNotBlank()) sb.append("Pay via UPI: ${biz.upi}\n")
+                                    sb.append("Thank you!")
+                                    sendWhatsApp(ctx, list.firstOrNull { it.phone.isNotBlank() }?.phone ?: "", sb.toString())
+                                }, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) { Text(tr("Send reminder")) }
                             }
-                            IconButton(onClick = { show = itm }) { Icon(Icons.Default.QrCode, "Barcode", tint = cs.primary) }
-                            IconButton(onClick = { editing = itm; isNew = false }) { Icon(Icons.Default.Edit, "Edit") }
-                            IconButton(onClick = { del = itm }) { Icon(Icons.Default.Delete, "Delete", tint = cs.error) }
                         }
                     }
                 }
             }
-            ExtendedFloatingActionButton(onClick = {
-                var c: String
-                do { c = "G" + (100000..999999).random() } while (catalog.any { it.code == c })
-                editing = Item(c, "", "", 0.0, 5.0); isNew = true
-            }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-                icon = { Icon(Icons.Default.Add, null) }, text = { Text(tr("Add item")) })
         }
     }
-    editing?.let { cur ->
-        ItemDialog(cur, isNew, onDismiss = { editing = null }) { saved ->
-            val idx = catalog.indexOfFirst { it.code == saved.code }
-            if (idx >= 0 && isNew) {
-                Toast.makeText(ctx, tr("This code already exists"), Toast.LENGTH_SHORT).show()
-            } else {
-                if (idx >= 0) catalog[idx] = saved else catalog.add(saved)
-                saveItems(ctx, catalog); editing = null
-                if (isNew) show = saved
-            }
-        }
-    }
-    del?.let { d ->
-        AlertDialog(onDismissRequest = { del = null },
-            title = { Text(tr("Delete {0}?", d.name)) },
-            text = { Text(tr("Its barcode will stop working in the app.")) },
-            confirmButton = { TextButton({ catalog.remove(d); saveItems(ctx, catalog); del = null }) { Text(tr("Delete"), color = cs.error) } },
-            dismissButton = { TextButton({ del = null }) { Text(tr("Cancel")) } })
-    }
-    show?.let { i ->
-        var copies by remember(i.code) { mutableStateOf("12") }
-        val bmp = remember(i) { label(i) }
-        AlertDialog(onDismissRequest = { show = null },
-            title = { Text(tr("Barcode")) },
+    payFor?.let { inv ->
+        AlertDialog(onDismissRequest = { payFor = null }, title = { Text(tr("Mark as paid")) },
             text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Card(shape = MaterialTheme.shapes.medium, colors = CardDefaults.cardColors(containerColor = UiColor.White)) {
-                        Image(bmp.asImageBitmap(), "Barcode", Modifier.fillMaxWidth().padding(8.dp))
-                    }
-                    F("Number of labels", copies, { copies = it.filter { c -> c.isDigit() } }, num = true)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Cash", "UPI", "Card").forEach { m -> SelChip(m, mode == m) { mode = m } }
                 }
             },
             confirmButton = {
                 Button({
-                    val n = (copies.toIntOrNull() ?: 1).coerceIn(1, 500)
-                    printPdf(ctx, labelsPdf(ctx, i, n))
-                }) { Text(tr("Print / Save PDF")) }
+                    val upd = inv.copy(paid = true, payMode = mode)
+                    val ix = invs.indexOfFirst { it.no == inv.no }
+                    if (ix >= 0) invs[ix] = upd
+                    saveInv(ctx, invs); makePdf(ctx, upd, loadBiz(ctx))
+                    payFor = null
+                    Toast.makeText(ctx, tr("Marked as paid"), Toast.LENGTH_SHORT).show()
+                }) { Text(tr("Confirm")) }
             },
-            dismissButton = { TextButton({ show = null }) { Text(tr("Close")) } })
+            dismissButton = { TextButton({ payFor = null }) { Text(tr("Cancel")) } })
     }
 }
 
 @Composable
-fun ItemDialog(cur: Item, isNew: Boolean, onDismiss: () -> Unit, onSave: (Item) -> Unit) {
+fun StockScreen(catalog: MutableList<Item>, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    var code by remember { mutableStateOf(cur.code) }
-    var name by remember { mutableStateOf(cur.name) }
-    var size by remember { mutableStateOf(cur.size) }
-    var price by remember { mutableStateOf(if (cur.price == 0.0) "" else cur.price.toString()) }
-    var gst by remember { mutableStateOf(cur.gst.toString()) }
-    var image by remember { mutableStateOf(cur.image) }
-    var stock by remember { mutableStateOf(if (cur.stock == 0) "" else cur.stock.toString()) }
-    var minStock by remember { mutableStateOf(if (cur.minStock == 0) "" else cur.minStock.toString()) }
-    var expiry by remember { mutableStateOf(cur.expiry) }
-    var hsn by remember { mutableStateOf(cur.hsn) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null) try {
-            val f = File(ctx.filesDir, "img_" + cur.code + ".jpg")
-            ctx.contentResolver.openInputStream(uri)?.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
-            image = f.absolutePath
-        } catch (e: Exception) { }
+    var filter by remember { mutableStateOf(0) }
+    val names = listOf("All", "Low stock", "Expiring")
+    val tracked = catalog.filter { it.stock > 0 || it.minStock > 0 }
+    val list = when (filter) {
+        1 -> tracked.filter { it.minStock > 0 && it.stock <= it.minStock }
+        2 -> catalog.filter { (daysToExpiry(it.expiry) ?: 999) <= 30 }
+        else -> tracked
+    }.sortedBy { it.stock }
+    fun setStock(s: Item, v: Int) {
+        val ix = catalog.indexOfFirst { x -> x.code == s.code }
+        if (ix >= 0) { catalog[ix] = catalog[ix].copy(stock = v.coerceAtLeast(0)); saveItems(ctx, catalog) }
     }
-    val camFile = remember { File(File(ctx.cacheDir, "photos").apply { mkdirs() }, "capture.jpg") }
-    val camUri = remember { FileProvider.getUriForFile(ctx, "com.example.groceryqr.fileprovider", camFile) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) try {
-            val f = File(ctx.filesDir, "img_${cur.code}_${System.currentTimeMillis()}.jpg")
-            savePhoto(camFile, f)
-            if (image.isNotEmpty() && image != cur.image) File(image).delete()
-            image = f.absolutePath
-        } catch (e: Exception) { Toast.makeText(ctx, tr("Could not use the photo"), Toast.LENGTH_SHORT).show() }
-    }
-    val camPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            try { camera.launch(camUri) } catch (e: Exception) { Toast.makeText(ctx, tr("Could not open the camera"), Toast.LENGTH_SHORT).show() }
-        } else Toast.makeText(ctx, tr("Camera permission is needed to take a photo"), Toast.LENGTH_LONG).show()
-    }
-    fun launchCam() {
-        if (ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            try { camera.launch(camUri) } catch (e: Exception) { Toast.makeText(ctx, tr("Could not open the camera"), Toast.LENGTH_SHORT).show() }
-        } else camPerm.launch(Manifest.permission.CAMERA)
-    }
-    AlertDialog(onDismissRequest = onDismiss,
-        title = { Text(tr(if (isNew) "New item" else "Edit item")) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                F("Barcode number (letters/digits)", code, { code = it.filter { c -> c.isLetterOrDigit() }.uppercase() }, isNew)
-                F("Name", name, { name = it })
-                F("Size / weight (e.g. 1 kg)", size, { size = it })
-                F("Price (incl. GST)", price, { price = it }, num = true)
-                F("GST %", gst, { gst = it }, num = true)
-                F("Stock quantity (optional)", stock, { stock = it.filter { c -> c.isDigit() } })
-                F("Low-stock alert at (optional)", minStock, { minStock = it.filter { c -> c.isDigit() } })
-                F("Expiry date dd-MM-yyyy (optional)", expiry, { expiry = it })
-                F("HSN code (optional)", hsn, { hsn = it.filter { c -> c.isDigit() } })
-                if (image.isNotEmpty()) {
-                    val prev = remember(image) { BitmapFactory.decodeFile(image, BitmapFactory.Options().apply { inSampleSize = 2 }) }
-                    if (prev != null) Image(prev.asImageBitmap(), null,
-                        Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton({ launchCam() }, Modifier.weight(1f), shape = MaterialTheme.shapes.medium) {
-                        Icon(Icons.Default.PhotoCamera, null); Spacer(Modifier.width(6.dp)); Text(tr("Take photo"))
-                    }
-                    OutlinedButton({ picker.launch("image/*") }, Modifier.weight(1f), shape = MaterialTheme.shapes.medium) {
-                        Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(6.dp)); Text(tr("Gallery"))
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                val p = price.toDoubleOrNull()
-                if (expiry.isNotBlank() && daysToExpiry(expiry) == null)
-                    Toast.makeText(ctx, tr("Expiry must look like 31-12-2026"), Toast.LENGTH_SHORT).show()
-                else if (name.isNotBlank() && p != null && code.isNotBlank())
-                    onSave(Item(code, name.trim(), size.trim(), p, gst.toDoubleOrNull() ?: 0.0, image,
-                        stock.toIntOrNull() ?: 0, minStock.toIntOrNull() ?: 0, expiry.trim(), hsn))
-            }) { Text(tr("Save")) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text(tr("Cancel")) } })
-}
-
-@Composable
-fun BillScreen(catalog: MutableList<Item>, bill: MutableMap<String, Pair<Item, Int>>, invs: MutableList<Invoice>,
-               onBack: () -> Unit, onDone: (String) -> Unit) {
-    val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    var pending by remember { mutableStateOf<Item?>(null) }
-    var msg by remember { mutableStateOf("") }
-    var customer by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var gstin by remember { mutableStateOf("") }
-    var discount by remember { mutableStateOf("") }
-    var payMode by remember { mutableStateOf("Cash") }
-    var showDetails by remember { mutableStateOf(false) }
-    var showSearch by remember { mutableStateOf(false) }
-    val scanner = rememberLauncherForActivityResult(ScanContract()) { r ->
-        val text = r.contents?.trim() ?: return@rememberLauncherForActivityResult
-        val f = catalog.firstOrNull { it.code == text }
-        if (f == null) msg = tr("Barcode {0} is not in your items", text) else { pending = f; msg = "" }
-    }
-    val lines = bill.values.map { (i, q) -> Line(i.name, i.size, q, i.price, i.gst, i.hsn) }
-    val gross = lines.sumOf { it.price * it.qty }
-    val disc = (discount.toDoubleOrNull() ?: 0.0).coerceIn(0.0, gross)
-    val (base, tax, total) = totals(lines, disc)
-    Page("New bill", onBack) { pad ->
+    Page("Stock and alerts", onBack) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            Column(Modifier.padding(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ scanner.launch(ScanOptions().setPrompt(tr("Scan item barcode")).setBeepEnabled(true).setOrientationLocked(false)) },
-                        Modifier.weight(1f).height(56.dp), shape = MaterialTheme.shapes.medium) {
-                        Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp))
-                        Text(tr("Scan item"), fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton({ showSearch = true }, Modifier.height(56.dp), shape = MaterialTheme.shapes.medium) {
-                        Icon(Icons.Default.Search, null); Spacer(Modifier.width(6.dp)); Text(tr("Find"))
-                    }
-                }
-                if (msg.isNotEmpty()) Text(msg, color = cs.error, modifier = Modifier.padding(top = 6.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                names.forEachIndexed { i, n -> SelChip(n, filter == i) { filter = i } }
             }
             Box(Modifier.weight(1f)) {
-                if (bill.isEmpty()) EmptyState(Icons.Default.QrCodeScanner, "Scan an item barcode, or tap Find, to start the bill")
-                else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    items(bill.values.toList(), key = { it.first.code }) { (i, q) ->
-                        SoftCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Thumb(i)
-                                Column(Modifier.weight(1f)) {
-                                    Text("${i.name} ${i.size}", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${rs(i.price)} • ${tr("GST")} ${i.gst}%", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                                    Text(rs(i.price * q), fontWeight = FontWeight.Bold, color = cs.primary)
-                                }
-                                Stepper(q, { if (q > 1) bill[i.code] = i to q - 1 else bill.remove(i.code) }, { bill[i.code] = i to q + 1 })
-                            }
-                        }
-                    }
-                }
-            }
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                colors = CardDefaults.cardColors(containerColor = cs.surface), elevation = CardDefaults.cardElevation(8.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SumRow("Taxable value", rs(base))
-                    SumRow("CGST", rs(tax / 2))
-                    SumRow("SGST", rs(tax / 2))
-                    if (disc > 0) SumRow("Discount", "-" + rs(disc))
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    SumRow("Total", rs(total), true)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(tr(payMode) + (if (customer.isNotBlank()) " • $customer" else ""), Modifier.weight(1f), color = cs.onSurfaceVariant)
-                        TextButton({ showDetails = true }) { Text(tr("Bill details")) }
-                    }
-                    Button({
-                        if (lines.isNotEmpty()) {
-                            val p = ctx.getSharedPreferences("biz", 0)
-                            val n = p.getInt("counter", 0) + 1
-                            p.edit().putInt("counter", n).apply()
-                            val biz = loadBiz(ctx)
-                            val inv = Invoice("${biz.prefix}-${n.toString().padStart(4, '0')}",
-                                SimpleDateFormat("dd-MM-yyyy HH:mm", Locale.getDefault()).format(Date()),
-                                customer.trim(), lines, disc, payMode, payMode != "Credit", phone.trim(), gstin.trim())
-                            invs.add(0, inv); saveInv(ctx, invs); makePdf(ctx, inv, biz)
-                            bill.values.forEach { (i, q) ->
-                                val ix = catalog.indexOfFirst { it.code == i.code }
-                                if (ix >= 0) catalog[ix] = catalog[ix].copy(stock = maxOf(0, catalog[ix].stock - q))
-                            }
-                            saveItems(ctx, catalog)
-                            bill.clear(); customer = ""; phone = ""; gstin = ""; discount = ""; payMode = "Cash"; onDone(inv.no)
-                        }
-                    }, Modifier.fillMaxWidth().height(52.dp), shape = MaterialTheme.shapes.medium) {
-                        Text(tr("Generate invoice PDF"), fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
-    if (showDetails) DetailsDialog(customer, { customer = it }, phone, { phone = it }, gstin, { gstin = it }, discount, { discount = it },
-        payMode, { payMode = it }, { showDetails = false })
-    if (showSearch) {
-        var sq by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { showSearch = false }, title = { Text(tr("Find item")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    F("Name or code", sq, { sq = it })
-                    LazyColumn(Modifier.heightIn(max = 280.dp)) {
-                        items(catalog.filter { sq.isBlank() || it.name.contains(sq, true) || it.code.contains(sq, true) }.take(30),
-                            key = { it.code }) { m ->
-                            Row(Modifier.fillMaxWidth().clickable { pending = m; showSearch = false }.padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Thumb(m)
-                                Column(Modifier.weight(1f)) {
-                                    Text("${m.name} ${m.size}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(rs(m.price), fontWeight = FontWeight.Bold, color = cs.primary)
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton({ showSearch = false }) { Text(tr("Close")) } })
-    }
-    pending?.let { i ->
-        val bmp = remember(i.code) { if (i.image.isNotEmpty()) BitmapFactory.decodeFile(i.image) else null }
-        AlertDialog(onDismissRequest = { pending = null },
-            title = { Text(tr("Confirm item")) },
-            text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Card(shape = MaterialTheme.shapes.large) {
-                        if (bmp != null) Image(bmp.asImageBitmap(), null, Modifier.size(220.dp), contentScale = ContentScale.Crop)
-                        else Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) { Text(tr("(no photo saved)")) }
-                    }
-                    expiryChip(i.expiry)?.let { PillChip(it.first, it.second) }
-                    Text("${i.name} ${i.size}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(rs(i.price), fontWeight = FontWeight.Bold, color = cs.primary)
-                        PillChip("${tr("GST")} ${i.gst}%")
-                        if (i.minStock > 0 || i.stock > 0) PillChip(if (i.stock <= 0) "Out of stock" else "${tr("Stock")} ${i.stock}", i.stock <= i.minStock)
-                    }
-                }
-            },
-            confirmButton = {
-                Button({ bill[i.code] = i to ((bill[i.code]?.second ?: 0) + 1); pending = null }) { Text(tr("Add to bill")) }
-            },
-            dismissButton = { TextButton({ pending = null }) { Text(tr("Cancel")) } })
-    }
-}
-
-@Composable
-fun InvoiceList(invs: MutableList<Invoice>, onBack: () -> Unit, onOpen: (String) -> Unit) {
-    val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    Page("Invoices", onBack) { pad ->
-        if (invs.isEmpty()) {
-            Box(Modifier.padding(pad).fillMaxSize()) { EmptyState(Icons.Default.Description, "No invoices yet.\nGenerate one from New bill.") }
-        } else {
-            LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
-                items(invs.toList(), key = { it.no }) { inv ->
-                    SoftCard(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onOpen(inv.no) }) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Avatar(inv.customer.ifBlank { "W" })
-                            Column(Modifier.weight(1f)) {
-                                Text(inv.no, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                Text(inv.customer.ifBlank { tr("Walk-in customer") }, color = cs.onSurfaceVariant)
-                                Text(inv.date, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(rs(totals(inv.lines, inv.discount).third), fontWeight = FontWeight.Bold, color = cs.primary)
-                                PillChip(if (inv.paid) inv.payMode else "UNPAID", !inv.paid)
-                            }
-                            IconButton({
-                                invs.remove(inv); saveInv(ctx, invs)
-                                File(File(ctx.filesDir, "invoices"), inv.no + ".pdf").delete()
-                            }) { Icon(Icons.Default.Delete, "Delete", tint = cs.error) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun InvoiceEdit(no: String, invs: MutableList<Invoice>, onBack: () -> Unit) {
-    val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    val start = invs.firstOrNull { it.no == no }
-    if (start == null) {
-        Page("Invoice", onBack) { pad -> Text(tr("Invoice not found"), Modifier.padding(pad).padding(16.dp)) }
-        return
-    }
-    var customer by remember(no) { mutableStateOf(start.customer) }
-    var phone by remember(no) { mutableStateOf(start.phone) }
-    var gstin by remember(no) { mutableStateOf(start.custGstin) }
-    var discount by remember(no) { mutableStateOf(if (start.discount > 0) start.discount.toString() else "") }
-    var payMode by remember(no) { mutableStateOf(start.payMode) }
-    var showDetails by remember { mutableStateOf(false) }
-    val lines = remember(no) { mutableStateListOf<Line>().apply { addAll(start.lines) } }
-    var editIdx by remember { mutableStateOf(-1) }
-    val gross = lines.sumOf { it.price * it.qty }
-    val disc = (discount.toDoubleOrNull() ?: 0.0).coerceIn(0.0, gross)
-    fun current() = Invoice(no, start.date, customer.trim(), lines.toList(), disc, payMode, payMode != "Credit", phone.trim(), gstin.trim())
-    fun persist(): File {
-        val inv = current()
-        val i = invs.indexOfFirst { it.no == no }
-        if (i >= 0) invs[i] = inv
-        saveInv(ctx, invs)
-        return makePdf(ctx, inv, loadBiz(ctx))
-    }
-    fun btPrint() {
-        val addr = ctx.getSharedPreferences("biz", 0).getString("btAddr", "") ?: ""
-        if (addr.isBlank()) {
-            Toast.makeText(ctx, tr("Choose a Bluetooth printer in Settings first"), Toast.LENGTH_LONG).show()
-        } else {
-            persist()
-            printBt(ctx, addr, receipt(current(), loadBiz(ctx)))
-        }
-    }
-    val btPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) btPrint() else Toast.makeText(ctx, tr("Bluetooth permission is needed to print"), Toast.LENGTH_LONG).show()
-    }
-    val (b, tx, tot) = totals(lines.toList(), disc)
-    Page("${tr("Invoice")} $no", onBack) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(customer.ifBlank { tr("Walk-in customer") }, fontWeight = FontWeight.SemiBold)
-                    Text(tr(payMode) + " • " + tr(if (payMode == "Credit") "UNPAID" else "PAID"), style = MaterialTheme.typography.bodySmall,
-                        color = if (payMode == "Credit") cs.error else cs.onSurfaceVariant)
-                }
-                OutlinedButton({ showDetails = true }, shape = MaterialTheme.shapes.medium) { Text(tr("Edit details")) }
-            }
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                items(lines.indices.toList()) { idx ->
-                    val l = lines[idx]
-                    SoftCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("${l.name} ${l.size}", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${l.qty} × ${rs(l.price)} • ${tr("GST")} ${l.gst}%", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                                Text(rs(l.price * l.qty), fontWeight = FontWeight.Bold, color = cs.primary)
-                            }
-                            IconButton({ editIdx = idx }) { Icon(Icons.Default.Edit, "Edit") }
-                            IconButton({ lines.removeAt(idx) }) { Icon(Icons.Default.Delete, "Delete", tint = cs.error) }
-                        }
-                    }
-                }
-            }
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                colors = CardDefaults.cardColors(containerColor = cs.surface), elevation = CardDefaults.cardElevation(8.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SumRow("Taxable value", rs(b))
-                    SumRow("CGST", rs(tx / 2))
-                    SumRow("SGST", rs(tx / 2))
-                    if (disc > 0) SumRow("Discount", "-" + rs(disc))
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    SumRow("Total", rs(tot), true)
-                    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton({ persist(); Toast.makeText(ctx, tr("Saved. PDF updated."), Toast.LENGTH_SHORT).show() },
-                            Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text(tr("Save")) }
-                        Button({ printPdf(ctx, persist()) }, Modifier.weight(1f).height(48.dp),
-                            shape = MaterialTheme.shapes.medium) { Text(tr("Print / PDF")) }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button({ persist(); shareInvoice(ctx, current(), loadBiz(ctx)) }, Modifier.weight(1f).height(48.dp),
-                            shape = MaterialTheme.shapes.medium) { Text(tr("Share")) }
-                        Button({
-                            if (needsBtPerm(ctx)) { btPerm.launch(Manifest.permission.BLUETOOTH_CONNECT) } else { btPrint() }
-                        }, Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text(tr("Bluetooth print")) }
-                    }
-                }
-            }
-        }
-    }
-    if (showDetails) DetailsDialog(customer, { customer = it }, phone, { phone = it }, gstin, { gstin = it }, discount, { discount = it },
-        payMode, { payMode = it }, { showDetails = false })
-    if (editIdx >= 0 && editIdx < lines.size) {
-        LineDialog(lines[editIdx], { editIdx = -1 }) { lines[editIdx] = it; editIdx = -1 }
-    }
-}
-
-@Composable
-fun LineDialog(l: Line, onDismiss: () -> Unit, onSave: (Line) -> Unit) {
-    var name by remember { mutableStateOf(l.name) }
-    var qty by remember { mutableStateOf(l.qty.toString()) }
-    var price by remember { mutableStateOf(l.price.toString()) }
-    var gst by remember { mutableStateOf(l.gst.toString()) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(tr("Edit line")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                F("Item", name, { name = it })
-                F("Quantity", qty, { qty = it.filter { c -> c.isDigit() } })
-                F("Price (incl. GST)", price, { price = it }, num = true)
-                F("GST %", gst, { gst = it }, num = true)
-            }
-        },
-        confirmButton = {
-            Button({
-                val q = qty.toIntOrNull(); val p = price.toDoubleOrNull()
-                if (q != null && q > 0 && p != null) onSave(l.copy(name = name.trim(), qty = q, price = p, gst = gst.toDoubleOrNull() ?: 0.0))
-            }) { Text(tr("Save")) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text(tr("Cancel")) } })
-}
-
-@Composable
-fun SettingsScreen(onBack: () -> Unit) {
-    val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    val prefs = remember { ctx.getSharedPreferences("biz", 0) }
-    val b0 = remember { loadBiz(ctx) }
-    var name by remember { mutableStateOf(b0.name) }
-    var addr by remember { mutableStateOf(b0.addr) }
-    var gstin by remember { mutableStateOf(b0.gstin) }
-    var phone by remember { mutableStateOf(b0.phone) }
-    var footer by remember { mutableStateOf(b0.footer) }
-    var prefix by remember { mutableStateOf(b0.prefix) }
-    var upi by remember { mutableStateOf(b0.upi) }
-    var btName by remember { mutableStateOf(prefs.getString("btName", "") ?: "") }
-    var showBt by remember { mutableStateOf(false) }
-    val btPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) showBt = true else Toast.makeText(ctx, tr("Bluetooth permission is needed to find your printer"), Toast.LENGTH_LONG).show()
-    }
-    Page("Invoice template", onBack) { pad ->
-        Column(Modifier.padding(pad).padding(12.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SoftCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(tr("Business details"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    F("Business name", name, { name = it })
-                    F("Address", addr, { addr = it })
-                    F("GSTIN", gstin, { gstin = it })
-                    F("Phone", phone, { phone = it })
-                }
-            }
-            SoftCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(tr("Invoice layout"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    F("Invoice number prefix", prefix, { prefix = it.filter { c -> c.isLetterOrDigit() } })
-                    F("Footer / terms", footer, { footer = it })
-                    F("UPI ID (adds a pay QR on unpaid bills)", upi, { upi = it.trim() })
-                }
-            }
-            SoftCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(tr("Bluetooth receipt printer"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(tr(if (btName.isBlank()) "No printer selected" else btName), color = cs.onSurfaceVariant)
-                    OutlinedButton({
-                        if (needsBtPerm(ctx)) { btPerm.launch(Manifest.permission.BLUETOOTH_CONNECT) } else { showBt = true }
-                    }, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) { Text(tr("Choose paired printer")) }
-                    Text(tr("Pair your 58 mm thermal printer in Android Bluetooth settings first."),
-                        style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                }
-            }
-            Button({
-                saveBiz(ctx, Biz(name.trim(), addr.trim(), gstin.trim(), phone.trim(), footer.trim(),
-                    prefix.ifBlank { "INV" }, upi.trim()))
-                Toast.makeText(ctx, tr("Template saved"), Toast.LENGTH_SHORT).show()
-            }, Modifier.fillMaxWidth().height(52.dp), shape = MaterialTheme.shapes.medium) { Text(tr("Save template"), fontWeight = FontWeight.Bold) }
-        }
-    }
-    if (showBt) {
-        val devs = remember {
-            try { (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter.bondedDevices.toList() }
-            catch (e: Exception) { emptyList<BluetoothDevice>() }
-        }
-        AlertDialog(onDismissRequest = { showBt = false }, title = { Text(tr("Paired devices")) },
-            text = {
-                if (devs.isEmpty()) Text(tr("No paired devices found. Pair your printer in Bluetooth settings, then try again."))
-                else LazyColumn(Modifier.heightIn(max = 300.dp)) {
-                    items(devs, key = { it.address }) { d ->
-                        val nm = try { d.name ?: d.address } catch (e: SecurityException) { d.address }
-                        Text(nm, Modifier.fillMaxWidth().clickable {
-                            prefs.edit().putString("btAddr", d.address).putString("btName", nm).apply()
-                            btName = nm; showBt = false
-                        }.padding(vertical = 12.dp))
-                    }
-                }
-            },
-            confirmButton = { TextButton({ showBt = false }) { Text(tr("Close")) } })
-    }
-}
-
-@Composable
-fun ReportsScreen(invs: List<Invoice>, onBack: () -> Unit) {
-    val ctx = LocalContext.current
-    var mode by remember { mutableStateOf(1) }
-    val names = listOf("Today", "This month", "Last month", "All")
-    val list = invs.filter { periodOk(it, mode) }
-    val all = list.map { totals(it.lines, it.discount) }
-    val taxable = all.sumOf { it.first }
-    val tax = all.sumOf { it.second }
-    val total = all.sumOf { it.third }
-    var csv by remember { mutableStateOf("") }
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
-        if (uri != null) try {
-            ctx.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray()) }
-            Toast.makeText(ctx, tr("Report saved"), Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) { Toast.makeText(ctx, tr("Could not save the file"), Toast.LENGTH_SHORT).show() }
-    }
-    Page("GST reports", onBack) { pad ->
-        Column(Modifier.padding(pad).padding(12.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                names.forEachIndexed { i, n -> SelChip(n, mode == i) { mode = i } }
-            }
-            SoftCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${list.size} ${tr("invoices")}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    SumRow("Taxable value", rs(taxable))
-                    SumRow("CGST", rs(tax / 2))
-                    SumRow("SGST", rs(tax / 2))
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    SumRow("Total (incl. GST)", rs(total), true)
-                }
-            }
-            SoftCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(tr("By GST rate"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    val rows = rateSummary(list)
-                    if (rows.isEmpty()) Text(tr("No sales in this period"))
-                    rows.forEach { (r, tx, tt) ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("${fmt(r)}%", fontWeight = FontWeight.SemiBold)
-                            Text("${tr("Taxable")} ${rs(tx)}  •  ${tr("Tax")} ${rs(tt)}", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
-            Button({
-                csv = reportCsv(list)
-                saver.launch("gst_report_" + names[mode].replace(" ", "_") + ".csv")
-            }, Modifier.fillMaxWidth().height(52.dp), shape = MaterialTheme.shapes.medium) { Text(tr("Export CSV (Excel)")) }
-            OutlinedButton({ printPdf(ctx, reportPdf(ctx, list, names[mode], loadBiz(ctx))) },
-                Modifier.fillMaxWidth().height(52.dp), shape = MaterialTheme.shapes.medium) { Text(tr("Print / Save PDF")) }
-            Text(tr("A summary for your records and your accountant. It is not the official GST portal filing format."),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-fun BackupScreen(catalog: MutableList<Item>, invs: MutableList<Invoice>, onBack: () -> Unit) {
-    val ctx = LocalContext.current
-    var json by remember { mutableStateOf("") }
-    var askRestore by remember { mutableStateOf(false) }
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
-        if (uri != null) try {
-            ctx.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) }
-            Toast.makeText(ctx, tr("Backup saved"), Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) { Toast.makeText(ctx, tr("Could not save the backup"), Toast.LENGTH_SHORT).show() }
-    }
-    val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) try {
-            val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
-            val o = JSONObject(text)
-            val items = o.getJSONArray("items"); val invoices = o.getJSONArray("invoices"); val b = o.getJSONObject("biz")
-            wr(ctx, "barcode_items.json", items); wr(ctx, "invoices.json", invoices)
-            saveBiz(ctx, Biz(b.optString("name"), b.optString("addr"), b.optString("gstin"), b.optString("phone"),
-                b.optString("footer"), b.optString("prefix", "INV"), b.optString("upi")))
-            ctx.getSharedPreferences("biz", 0).edit().putInt("counter", o.optInt("counter", 0)).apply()
-            catalog.clear(); catalog.addAll(loadItems(ctx)); invs.clear(); invs.addAll(loadInv(ctx))
-            Toast.makeText(ctx, tr("Restored {0} items and {1} invoices", catalog.size, invs.size), Toast.LENGTH_LONG).show()
-        } catch (e: Exception) { Toast.makeText(ctx, tr("That is not a valid backup file"), Toast.LENGTH_LONG).show() }
-    }
-    Page("Backup and restore", onBack) { pad ->
-        Column(Modifier.padding(pad).padding(12.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SoftCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("${catalog.size} ${tr("items")}, ${invs.size} ${tr("invoices")}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(tr("Save all items, invoices and your template into one file. Send it to another phone (WhatsApp, Drive, email) and restore it there to share the same data. Item photos stay on the phone and are not included."),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Button({
-                json = backupJson(ctx)
-                saver.launch("grocery_backup_" + SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date()) + ".json")
-            }, Modifier.fillMaxWidth().height(52.dp), shape = MaterialTheme.shapes.medium) { Text(tr("Save backup file")) }
-            OutlinedButton({ askRestore = true }, Modifier.fillMaxWidth().height(52.dp),
-                shape = MaterialTheme.shapes.medium) { Text(tr("Restore from backup file")) }
-        }
-    }
-    if (askRestore) {
-        AlertDialog(onDismissRequest = { askRestore = false }, title = { Text(tr("Replace current data?")) },
-            text = { Text(tr("Restoring replaces the items, invoices and template on this phone with the ones in the backup file.")) },
-            confirmButton = { Button({ askRestore = false; opener.launch(arrayOf("*/*")) }) { Text(tr("Choose file")) } },
-            dismissButton = { TextButton({ askRestore = false }) { Text(tr("Cancel")) } })
-    }
-}
-
-@Composable
-fun LanguageDialog(onClose: () -> Unit) {
-    val ctx = LocalContext.current
-    val langs = listOf("en" to "English", "hi" to "हिन्दी (Hindi)", "mr" to "मराठी (Marathi)", "gu" to "ગુજરાતી (Gujarati)",
-        "bn" to "বাংলা (Bengali)", "ta" to "தமிழ் (Tamil)", "te" to "తెలుగు (Telugu)", "kn" to "ಕನ್ನಡ (Kannada)",
-        "ml" to "മലയാളം (Malayalam)", "pa" to "ਪੰਜਾਬੀ (Punjabi)")
-    AlertDialog(onDismissRequest = onClose, title = { Text(tr("Choose language")) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                langs.forEach { (code, name) ->
-                    Row(Modifier.fillMaxWidth().clickable {
-                        appLang = code
-                        ctx.getSharedPreferences("biz", 0).edit().putString("lang", code).apply()
-                        onClose()
-                    }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = appLang == code, onClick = null)
-                        Spacer(Modifier.width(12.dp))
-                        Text(name)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClose) { Text(tr("Close")) } })
-}
+                if (list.isEmpty()) {
+                    EmptyState(Icons.Default.ShoppingCart, "No items here.\nAdd a stock quantity when you edit an item.")
+                } else {
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 12.dp)) {
+                        items(list, key = { it.code }) { s ->
+                            SoftCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Thumb(s)
+                                        Column(Modifier.weight(1f)) {
+                                            Text("${s.name} ${s.size}", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Row(horizontalArrangement = Arrangement.
