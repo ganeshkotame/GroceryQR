@@ -847,13 +847,18 @@ fun Splash(onDone: () -> Unit) {
         Column(Modifier.graphicsLayer { alpha = a; scaleX = 0.85f + 0.15f * a; scaleY = 0.85f + 0.15f * a },
             horizontalAlignment = Alignment.CenterHorizontally) {
             Image(painterResource(R.drawable.gallamate_logo), "GallaMate",
-                Modifier.size(170.dp).clip(RoundedCornerShape(36.dp)).background(UiColor.White))
+                Modifier.size(170.dp))
             Spacer(Modifier.height(22.dp))
             Text("GallaMate\u2122", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = UiColor.White)
             Text("Har Dukaan Ka Smart Hisaab", color = UiColor.White.copy(alpha = 0.85f))
             Spacer(Modifier.height(40.dp))
             Text("by", color = UiColor.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall)
-            Text(COMPANY, color = UiColor.White, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
+            Spacer(Modifier.height(6.dp))
+            Image(painterResource(R.drawable.kotme_logo), COMPANY,
+                Modifier.height(58.dp).aspectRatio(1.49f).clip(RoundedCornerShape(14.dp)).background(UiColor.White).padding(6.dp))
+            Spacer(Modifier.height(6.dp))
+            Text(COMPANY, color = UiColor.White, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp,
+                style = MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -1007,7 +1012,7 @@ fun Home(catalog: List<Item>, invs: List<Invoice>, go: (String) -> Unit) {
             .padding(24.dp, 28.dp, 24.dp, 28.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Image(painterResource(R.drawable.gallamate_logo), "GallaMate logo",
-                    Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(UiColor.White))
+                    Modifier.size(72.dp))
                 Column(Modifier.weight(1f)) {
                     Text(tr(greet), color = UiColor.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodyMedium)
                     Text(if (biz.name.isBlank()) "GallaMate\u2122" else biz.name, style = MaterialTheme.typography.headlineSmall,
@@ -1063,6 +1068,9 @@ fun Home(catalog: List<Item>, invs: List<Invoice>, go: (String) -> Unit) {
             }
         }
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(painterResource(R.drawable.kotme_logo), COMPANY,
+                Modifier.height(40.dp).aspectRatio(1.49f).clip(RoundedCornerShape(10.dp)).background(UiColor.White).padding(4.dp))
+            Spacer(Modifier.height(8.dp))
             Text("GallaMate\u2122  \u2022  $COMPANY", style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant)
             Text("\u00A9 $year  $SITE", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
@@ -1082,7 +1090,7 @@ fun AboutScreen(onBack: () -> Unit) {
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Image(painterResource(R.drawable.gallamate_logo), "GallaMate",
-                Modifier.size(140.dp).clip(RoundedCornerShape(28.dp)).background(UiColor.White))
+                Modifier.size(140.dp))
             Text("GallaMate\u2122", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text("Har Dukaan Ka Smart Hisaab", color = cs.secondary, fontWeight = FontWeight.SemiBold)
             Text(tr("Version") + " " + ver, color = cs.onSurfaceVariant)
@@ -1090,6 +1098,8 @@ fun AboutScreen(onBack: () -> Unit) {
                 Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(tr("Developed by"), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                    Image(painterResource(R.drawable.kotme_logo), COMPANY,
+                        Modifier.height(96.dp).aspectRatio(1.49f).clip(RoundedCornerShape(16.dp)).background(UiColor.White).padding(8.dp))
                     Text(COMPANY, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = cs.primary)
                     Text("IT and engineering services", color = cs.onSurfaceVariant)
                     Button({ openSite(ctx) }, shape = MaterialTheme.shapes.medium) { Text(SITE) }
